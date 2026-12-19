@@ -4,18 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer } from '../src/server.js';
-
-async function startTestServer(dataDir) {
-  const app = createAppServer({ dataDir });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const addr = app.server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
-  return {
-    baseUrl,
-    close: () => new Promise((resolve) => app.server.close(resolve)),
-  };
-}
+import { startTestServer } from './helpers.js';
 
 test('T01, T02, T03, T04, T21: empty state, create pets, independent duplicates, validation, and restart persistence', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t1-'));

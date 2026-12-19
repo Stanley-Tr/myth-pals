@@ -4,36 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer } from '../src/server.js';
-
-async function startTestServer(dataDir) {
-  const app = createAppServer({ dataDir });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const addr = app.server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
-  return {
-    baseUrl,
-    close: () => new Promise((resolve) => app.server.close(resolve)),
-  };
-}
-
-async function createPet(baseUrl, studentName, petName, speciesId) {
-  const res = await fetch(`${baseUrl}/api/pets`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentName, petName, speciesId }),
-  });
-  return (await res.json()).pet;
-}
-
-async function scorePets(baseUrl, selectedIds, delta, confirmErase = false) {
-  const res = await fetch(`${baseUrl}/api/pets/score`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ selectedIds, delta, confirmErase }),
-  });
-  return { status: res.status, body: await res.json() };
-}
+import { createPet, scorePets, startTestServer } from './helpers.js';
 
 test('T15–T18: zero-XP batch erase confirmation flow and atomic removal', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t3-'));

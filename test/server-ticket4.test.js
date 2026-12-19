@@ -4,20 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer } from '../src/server.js';
 import { createPetCatalog } from '../src/domain/pet-catalog.js';
 import { createPetRepository } from '../src/storage/pet-repository.js';
-
-async function startTestServer(options) {
-  const app = createAppServer(options);
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const addr = app.server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
-  return {
-    baseUrl,
-    close: () => new Promise((resolve) => app.server.close(resolve)),
-  };
-}
+import { startTestServer } from './helpers.js';
 
 test('T24 (corrupt protection): preserves corrupt JSON syntax and invalid schemas without silent overwrite', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t4-corrupt-'));

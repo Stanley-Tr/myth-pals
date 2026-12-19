@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 
 import { createPetCatalog } from './domain/pet-catalog.js';
 import { applyBatchScore, enrichPetView, validatePetNames } from './domain/scoring.js';
-import { CorruptDataError, createPetRepository } from './storage/pet-repository.js';
+import {
+  CorruptDataError,
+  SCHEMA_VERSION,
+  createPetRepository,
+} from './storage/pet-repository.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,6 +22,13 @@ const MIME_TYPES = {
   '.js': 'application/javascript; charset=utf-8',
   '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
+};
+
+const STATIC_ROUTES = {
+  '/': path.join(PROJECT_ROOT, 'public', 'index.html'),
+  '/index.html': path.join(PROJECT_ROOT, 'public', 'index.html'),
+  '/styles.css': path.join(PROJECT_ROOT, 'public', 'styles.css'),
+  '/app.js': path.join(PROJECT_ROOT, 'public', 'app.js'),
 };
 
 async function readJsonBody(req) {
@@ -47,6 +58,11 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
+function sendNotFound(res) {
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not Found');
+}
+
 async function serveStaticFile(res, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] || 'application/octet-stream';
@@ -59,13 +75,45 @@ async function serveStaticFile(res, filePath) {
     res.end(content);
   } catch (err) {
     if (err && err.code === 'ENOENT') {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      sendNotFound(res);
       return;
     }
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Internal Server Error');
   }
+}
+
+async function handleStaticRequest(res, pathname) {
+  if (Object.hasOwn(STATIC_ROUTES, pathname)) {
+    await serveStaticFile(res, STATIC_ROUTES[pathname]);
+    return true;
+  }
+  if (pathname.startsWith('/assets/pets/')) {
+    const filename = path.basename(pathname);
+    if (!/^[a-z0-9_]+\.png$/i.test(filename)) {
+      sendNotFound(res);
+      return true;
+    }
+    await serveStaticFile(res, path.join(PROJECT_ROOT, 'assets', 'pets', filename));
+    return true;
+  }
+  return false;
+}
+
+function handleRequestError(res, err) {
+  if (err instanceof CorruptDataError) {
+    sendJson(res, 500, {
+      code: 'CORRUPT_DATA',
+      error: err.message,
+      filePath: err.filePath,
+    });
+    return;
+  }
+  const statusCode = err.statusCode || 500;
+  sendJson(res, statusCode, {
+    code: statusCode >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
+    error: err.message || '服务器处理失败',
+  });
 }
 
 export function createAppServer({
@@ -83,6 +131,150 @@ export function createAppServer({
     return next;
   }
 
+  function toPetViews(pets) {
+    return pets.map((pet) => enrichPetView(pet, catalog));
+  }
+
+  async function savePets(pets) {
+    const nextState = {
+      schemaVersion: SCHEMA_VERSION,
+      pets,
+    };
+    await repo.writeState(nextState);
+    return nextState;
+  }
+
+  async function handleGetPets(res) {
+    const state = await repo.readState();
+    sendJson(res, 200, {
+      schemaVersion: state.schemaVersion,
+      pets: toPetViews(state.pets),
+      species: catalog.listSpecies(),
+    });
+  }
+
+  async function handleCreatePet(req, res) {
+    const body = await readJsonBody(req);
+    const nameCheck = validatePetNames(body.studentName, body.petName);
+    const speciesId = typeof body.speciesId === 'string' ? body.speciesId.trim() : '';
+
+    const errors = { ...nameCheck.errors };
+    if (!catalog.hasSpecies(speciesId)) {
+      errors.speciesId = '请选择一种神兽物种';
+    }
+    if (Object.keys(errors).length > 0) {
+      sendJson(res, 400, {
+        error: '输入校验未通过',
+        errors,
+      });
+      return;
+    }
+
+    const result = await runExclusive(async () => {
+      const state = await repo.readState();
+      const newPet = {
+        id: `pet-${crypto.randomUUID()}`,
+        studentName: nameCheck.studentName,
+        petName: nameCheck.petName,
+        speciesId,
+        xp: 0,
+      };
+      const nextState = await savePets([...state.pets, newPet]);
+      return {
+        pet: enrichPetView(newPet, catalog),
+        pets: toPetViews(nextState.pets),
+      };
+    });
+
+    sendJson(res, 201, result);
+  }
+
+  async function handleScorePets(req, res) {
+    const body = await readJsonBody(req);
+    const selectedIds = Array.isArray(body.selectedIds) ? body.selectedIds : [];
+    const delta = body.delta;
+    const confirmErase = Boolean(body.confirmErase);
+
+    if (selectedIds.length === 0 || (delta !== 1 && delta !== -1)) {
+      sendJson(res, 400, {
+        code: 'BAD_REQUEST',
+        error: '计分请求参数无效：需要至少一只神兽且 delta 为 +1 或 -1',
+      });
+      return;
+    }
+
+    const result = await runExclusive(async () => {
+      const state = await repo.readState();
+      const outcome = applyBatchScore(state.pets, selectedIds, delta, {
+        confirmErase,
+      });
+
+      if (outcome.status === 'needs_confirm') {
+        return {
+          status: 'needs_confirm',
+          zeroEraseTargets: toPetViews(outcome.zeroEraseTargets),
+          removedIds: [],
+          pets: toPetViews(state.pets),
+        };
+      }
+
+      const nextState = await savePets(outcome.nextPets);
+      return {
+        status: 'applied',
+        zeroEraseTargets: [],
+        removedIds: outcome.removedIds,
+        pets: toPetViews(nextState.pets),
+      };
+    });
+
+    sendJson(res, 200, result);
+  }
+
+  async function handleRenamePet(req, res, pathname) {
+    const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
+    if (!petId || petId.includes('/')) {
+      sendNotFound(res);
+      return;
+    }
+
+    const body = await readJsonBody(req);
+    const nameCheck = validatePetNames(body.studentName, body.petName);
+    if (!nameCheck.ok) {
+      sendJson(res, 400, {
+        error: '输入校验未通过',
+        errors: nameCheck.errors,
+      });
+      return;
+    }
+
+    const result = await runExclusive(async () => {
+      const state = await repo.readState();
+      const idx = state.pets.findIndex((p) => p.id === petId);
+      if (idx === -1) {
+        return null;
+      }
+      const updatedPet = {
+        ...state.pets[idx],
+        studentName: nameCheck.studentName,
+        petName: nameCheck.petName,
+      };
+      const nextPets = [...state.pets];
+      nextPets[idx] = updatedPet;
+      const nextState = await savePets(nextPets);
+      return {
+        pet: enrichPetView(updatedPet, catalog),
+        pets: toPetViews(nextState.pets),
+      };
+    });
+
+    if (!result) {
+      sendJson(res, 404, { code: 'NOT_FOUND', error: '未找到对应的神兽记录' });
+      return;
+    }
+
+    sendJson(res, 200, result);
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const pathname = url.pathname;
@@ -93,209 +285,29 @@ export function createAppServer({
         sendJson(res, 200, { ok: true, app: 'myth-pals' });
         return;
       }
-
-      // Species catalog endpoint
-      if (req.method === 'GET' && pathname === '/api/species') {
-        sendJson(res, 200, { species: catalog.listSpecies() });
-        return;
-      }
-
-      // List all pets
       if (req.method === 'GET' && pathname === '/api/pets') {
-        const state = await repo.readState();
-        sendJson(res, 200, {
-          schemaVersion: state.schemaVersion,
-          pets: state.pets.map((pet) => enrichPetView(pet, catalog)),
-          species: catalog.listSpecies(),
-        });
+        await handleGetPets(res);
         return;
       }
-
-      // Create new pet
       if (req.method === 'POST' && pathname === '/api/pets') {
-        const body = await readJsonBody(req);
-        const nameCheck = validatePetNames(body.studentName, body.petName);
-        const speciesId = typeof body.speciesId === 'string' ? body.speciesId.trim() : '';
-
-        const errors = { ...nameCheck.errors };
-        if (!catalog.hasSpecies(speciesId)) {
-          errors.speciesId = '请选择一种神兽物种';
-        }
-        if (Object.keys(errors).length > 0) {
-          sendJson(res, 400, {
-            error: '输入校验未通过',
-            errors,
-          });
-          return;
-        }
-
-        const result = await runExclusive(async () => {
-          const state = await repo.readState();
-          const newPet = {
-            id: `pet-${crypto.randomUUID()}`,
-            studentName: nameCheck.studentName,
-            petName: nameCheck.petName,
-            speciesId,
-            xp: 0,
-          };
-          const nextState = {
-            schemaVersion: 1,
-            pets: [...state.pets, newPet],
-          };
-          await repo.writeState(nextState);
-          return {
-            pet: enrichPetView(newPet, catalog),
-            pets: nextState.pets.map((p) => enrichPetView(p, catalog)),
-          };
-        });
-
-        sendJson(res, 201, result);
+        await handleCreatePet(req, res);
         return;
       }
-
-      // Batch score (+1 / -1)
       if (req.method === 'POST' && pathname === '/api/pets/score') {
-        const body = await readJsonBody(req);
-        const selectedIds = Array.isArray(body.selectedIds) ? body.selectedIds : [];
-        const delta = body.delta;
-        const confirmErase = Boolean(body.confirmErase);
-
-        if (selectedIds.length === 0 || (delta !== 1 && delta !== -1)) {
-          sendJson(res, 400, {
-            code: 'BAD_REQUEST',
-            error: '计分请求参数无效：需要至少一只神兽且 delta 为 +1 或 -1',
-          });
-          return;
-        }
-
-        const result = await runExclusive(async () => {
-          const state = await repo.readState();
-          const outcome = applyBatchScore(state.pets, selectedIds, delta, {
-            confirmErase,
-          });
-
-          if (outcome.status === 'needs_confirm') {
-            return {
-              status: 'needs_confirm',
-              zeroEraseTargets: outcome.zeroEraseTargets.map((p) =>
-                enrichPetView(p, catalog),
-              ),
-              removedIds: [],
-              pets: state.pets.map((p) => enrichPetView(p, catalog)),
-            };
-          }
-
-          const nextState = {
-            schemaVersion: 1,
-            pets: outcome.nextPets,
-          };
-          await repo.writeState(nextState);
-          return {
-            status: 'applied',
-            zeroEraseTargets: [],
-            removedIds: outcome.removedIds,
-            pets: nextState.pets.map((p) => enrichPetView(p, catalog)),
-          };
-        });
-
-        sendJson(res, 200, result);
+        await handleScorePets(req, res);
         return;
       }
-
-      // Rename pet (studentName + petName only)
       if (req.method === 'PATCH' && pathname.startsWith('/api/pets/')) {
-        const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
-        if (!petId || petId.includes('/')) {
-          res.writeHead(404);
-          res.end('Not Found');
-          return;
-        }
-
-        const body = await readJsonBody(req);
-        const nameCheck = validatePetNames(body.studentName, body.petName);
-        if (!nameCheck.ok) {
-          sendJson(res, 400, {
-            error: '输入校验未通过',
-            errors: nameCheck.errors,
-          });
-          return;
-        }
-
-        const result = await runExclusive(async () => {
-          const state = await repo.readState();
-          const idx = state.pets.findIndex((p) => p.id === petId);
-          if (idx === -1) {
-            return null;
-          }
-          const updatedPet = {
-            ...state.pets[idx],
-            studentName: nameCheck.studentName,
-            petName: nameCheck.petName,
-          };
-          const nextPets = [...state.pets];
-          nextPets[idx] = updatedPet;
-          const nextState = {
-            schemaVersion: 1,
-            pets: nextPets,
-          };
-          await repo.writeState(nextState);
-          return {
-            pet: enrichPetView(updatedPet, catalog),
-            pets: nextState.pets.map((p) => enrichPetView(p, catalog)),
-          };
-        });
-
-        if (!result) {
-          sendJson(res, 404, { code: 'NOT_FOUND', error: '未找到对应的神兽记录' });
-          return;
-        }
-
-        sendJson(res, 200, result);
+        await handleRenamePet(req, res, pathname);
+        return;
+      }
+      if (req.method === 'GET' && (await handleStaticRequest(res, pathname))) {
         return;
       }
 
-      // Static routes
-      if (req.method === 'GET') {
-        if (pathname === '/' || pathname === '/index.html') {
-          await serveStaticFile(res, path.join(PROJECT_ROOT, 'public', 'index.html'));
-          return;
-        }
-        if (pathname === '/styles.css') {
-          await serveStaticFile(res, path.join(PROJECT_ROOT, 'public', 'styles.css'));
-          return;
-        }
-        if (pathname === '/app.js') {
-          await serveStaticFile(res, path.join(PROJECT_ROOT, 'public', 'app.js'));
-          return;
-        }
-        if (pathname.startsWith('/assets/pets/')) {
-          const filename = path.basename(pathname);
-          if (!/^[a-z0-9_]+\.png$/i.test(filename)) {
-            res.writeHead(404);
-            res.end('Not Found');
-            return;
-          }
-          await serveStaticFile(res, path.join(PROJECT_ROOT, 'assets', 'pets', filename));
-          return;
-        }
-      }
-
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Not Found');
+      sendNotFound(res);
     } catch (err) {
-      if (err instanceof CorruptDataError) {
-        sendJson(res, 500, {
-          code: 'CORRUPT_DATA',
-          error: err.message,
-          filePath: err.filePath,
-        });
-        return;
-      }
-      const statusCode = err.statusCode || 500;
-      sendJson(res, statusCode, {
-        code: statusCode >= 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
-        error: err.message || '服务器处理失败',
-      });
+      handleRequestError(res, err);
     }
   });
 

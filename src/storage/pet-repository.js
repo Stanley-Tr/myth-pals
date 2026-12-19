@@ -76,7 +76,7 @@ export function createPetRepository({ dataDir, catalog }) {
       rawText = await fs.readFile(filePath, 'utf8');
     } catch (err) {
       if (err && err.code === 'ENOENT') {
-        return { schemaVersion: 1, pets: [] };
+        return { schemaVersion: SCHEMA_VERSION, pets: [] };
       }
       throw new CorruptDataError(`读取数据文件失败: ${err.message}`, filePath);
     }

@@ -49,9 +49,9 @@ is_server_healthy() {
 }
 
 if is_server_healthy; then
-  echo "检测到「班级神兽小宠物」服务已在 ${BASE_URL} 运行，正在直接打开页面..."
+  echo "检测到「班级神兽电子宠物」服务已在 ${BASE_URL} 运行，正在直接打开页面..."
 else
-  echo "正在启动「班级神兽小宠物」本地服务 (${BASE_URL})..."
+  echo "正在启动「班级神兽电子宠物」本地服务 (${BASE_URL})..."
   MYTH_PALS_PORT="$PORT" MYTH_PALS_HOST="$HOST" nohup node "$SCRIPT_DIR/src/cli.js" >"$LOG_FILE" 2>&1 &
 
   READY=0
@@ -79,5 +79,5 @@ else
   echo "请在浏览器中打开：${BASE_URL}"
 fi
 
-echo "「班级神兽小宠物」已就绪：${BASE_URL}"
+echo "「班级神兽电子宠物」已就绪：${BASE_URL}"
 echo "数据文件保存在：${SCRIPT_DIR}/data/pets.json"

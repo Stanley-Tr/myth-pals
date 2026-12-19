@@ -5,10 +5,13 @@ const state = {
   selectedSpeciesId: 'white_tiger',
   bannerError: null,
   corruptDataMode: false,
-  leveledUpIds: new Set(),
+  stageUpIds: new Set(),
   renamingPetId: null,
+  addSubmitting: false,
+  renameSubmitting: false,
   eraseModalOpen: false,
   eraseSubmitting: false,
+  pendingEraseSelectedIds: null,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -33,6 +36,7 @@ const els = {
   addPetError: document.getElementById('add-pet-error'),
   addSpeciesList: document.getElementById('add-species-list'),
   btnAddCancel: document.getElementById('btn-add-cancel'),
+  btnAddSubmit: document.getElementById('btn-add-submit'),
   modalRename: document.getElementById('modal-rename'),
   formRenamePet: document.getElementById('form-rename-pet'),
   renameStudentInput: document.getElementById('rename-student-name'),
@@ -40,10 +44,25 @@ const els = {
   renameStudentError: document.getElementById('rename-student-error'),
   renamePetError: document.getElementById('rename-pet-error'),
   btnRenameCancel: document.getElementById('btn-rename-cancel'),
+  btnRenameSubmit: document.getElementById('btn-rename-submit'),
   modalErase: document.getElementById('modal-erase'),
   eraseTargetList: document.getElementById('erase-target-list'),
   btnEraseCancel: document.getElementById('btn-erase-cancel'),
   btnEraseConfirm: document.getElementById('btn-erase-confirm'),
+};
+
+const addFormFields = {
+  studentInput: els.addStudentInput,
+  studentError: els.addStudentError,
+  petInput: els.addPetInput,
+  petError: els.addPetError,
+};
+
+const renameFormFields = {
+  studentInput: els.renameStudentInput,
+  studentError: els.renameStudentError,
+  petInput: els.renamePetInput,
+  petError: els.renamePetError,
 };
 
 function renderToolbar() {
@@ -124,7 +143,7 @@ function renderPets() {
     stats.className = 'stats-box';
     const xpLine = document.createElement('div');
     xpLine.className = 'stats-xp';
-    xpLine.textContent = `经验 ${pet.xp} (${pet.progress}/10)`;
+    xpLine.textContent = `经验 ${pet.xp} (${pet.progress}/${pet.xpPerLevel})`;
     const levelLine = document.createElement('div');
     levelLine.textContent = `等级 ${pet.level}`;
     const badgeLine = document.createElement('div');
@@ -140,7 +159,7 @@ function renderPets() {
     img.src = pet.stageAsset;
     img.alt = `${pet.studentName}的${pet.petName}（${pet.speciesName}第${pet.stageNumber}成长阶段）`;
     const stageClass = pet.stageNumber >= 3 ? 'stage-3' : `stage-${pet.stageNumber}`;
-    const animClass = state.leveledUpIds.has(pet.id) ? ' is-level-up' : '';
+    const animClass = state.stageUpIds.has(pet.id) ? ' is-stage-up' : '';
     img.className = `pet-image ${stageClass}${animClass}`;
     visual.appendChild(img);
 
@@ -163,7 +182,7 @@ function renderPets() {
     card.append(header, visual, footer);
     els.petGrid.appendChild(card);
   }
-  state.leveledUpIds.clear();
+  state.stageUpIds.clear();
 }
 
 function renderSpeciesSelector() {
@@ -204,58 +223,55 @@ function renderSpeciesSelector() {
   }
 }
 
-function setModalFieldErrors(studentInput, studentErrorEl, petInput, petErrorEl, errors = {}) {
+function setModalFieldErrors(fields, errors = {}) {
+  const { studentInput, studentError, petInput, petError } = fields;
   if (errors.studentName) {
     studentInput.classList.add('is-invalid');
-    studentErrorEl.textContent = errors.studentName;
-    studentErrorEl.hidden = false;
+    studentError.textContent = errors.studentName;
+    studentError.hidden = false;
   } else {
     studentInput.classList.remove('is-invalid');
-    studentErrorEl.hidden = true;
-    studentErrorEl.textContent = '';
+    studentError.hidden = true;
+    studentError.textContent = '';
   }
 
   if (errors.petName) {
     petInput.classList.add('is-invalid');
-    petErrorEl.textContent = errors.petName;
-    petErrorEl.hidden = false;
+    petError.textContent = errors.petName;
+    petError.hidden = false;
   } else {
     petInput.classList.remove('is-invalid');
-    petErrorEl.hidden = true;
-    petErrorEl.textContent = '';
+    petError.hidden = true;
+    petError.textContent = '';
   }
 }
 
-function validateModalNames(studentInput, petInput) {
-  const studentName = studentInput.value.trim();
-  const petName = petInput.value.trim();
+function validateModalNames(fields) {
+  const studentName = fields.studentInput.value.trim();
+  const petName = fields.petInput.value.trim();
   const errors = {};
   if (!studentName) errors.studentName = '请填写学生姓名';
   if (!petName) errors.petName = '请填写神兽名称';
   return { ok: Object.keys(errors).length === 0, studentName, petName, errors };
 }
 
-function setAddFieldErrors(errors = {}) {
-  setModalFieldErrors(
-    els.addStudentInput,
-    els.addStudentError,
-    els.addPetInput,
-    els.addPetError,
-    errors,
-  );
-}
-
 function openAddModal() {
+  state.addSubmitting = false;
+  els.btnAddSubmit.disabled = false;
+  els.btnAddCancel.disabled = false;
   els.addStudentInput.value = '';
   els.addPetInput.value = '';
   state.selectedSpeciesId = state.species[0]?.id || 'white_tiger';
-  setAddFieldErrors({});
+  setModalFieldErrors(addFormFields, {});
   renderSpeciesSelector();
   els.modalAdd.hidden = false;
   els.addStudentInput.focus();
 }
 
 function closeAddModal() {
+  state.addSubmitting = false;
+  els.btnAddSubmit.disabled = false;
+  els.btnAddCancel.disabled = false;
   els.modalAdd.hidden = true;
 }
 
@@ -270,9 +286,6 @@ async function loadInitialState() {
         state.bannerError = `读取本地数据失败：${body.error}。系统已保留原文件未做覆盖${pathHint}，请先备份或修复该文件后刷新页面。`;
       } else {
         state.bannerError = body.error || '读取班级神兽数据失败，请检查本地数据文件。';
-      }
-      if (Array.isArray(body.species)) {
-        state.species = body.species;
       }
       renderPets();
       return;
@@ -290,60 +303,68 @@ async function loadInitialState() {
 
 els.btnAddPet.addEventListener('click', openAddModal);
 els.btnEmptyAdd.addEventListener('click', openAddModal);
-els.btnAddCancel.addEventListener('click', closeAddModal);
+els.btnAddCancel.addEventListener('click', () => {
+  if (!state.addSubmitting) {
+    closeAddModal();
+  }
+});
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (!els.modalAdd.hidden) {
+  if (!els.modalAdd.hidden && !state.addSubmitting) {
     closeAddModal();
-  } else if (!els.modalRename.hidden) {
+  } else if (!els.modalRename.hidden && !state.renameSubmitting) {
     closeRenameModal();
   } else if (!els.modalErase.hidden && !state.eraseSubmitting) {
     closeEraseModal();
   }
 });
 
-function setRenameFieldErrors(errors = {}) {
-  setModalFieldErrors(
-    els.renameStudentInput,
-    els.renameStudentError,
-    els.renamePetInput,
-    els.renamePetError,
-    errors,
-  );
-}
-
 function openRenameModal(pet) {
   state.renamingPetId = pet.id;
+  state.renameSubmitting = false;
+  els.btnRenameSubmit.disabled = false;
+  els.btnRenameCancel.disabled = false;
   els.renameStudentInput.value = pet.studentName;
   els.renamePetInput.value = pet.petName;
-  setRenameFieldErrors({});
+  setModalFieldErrors(renameFormFields, {});
   els.modalRename.hidden = false;
   els.renameStudentInput.focus();
 }
 
 function closeRenameModal() {
   state.renamingPetId = null;
+  state.renameSubmitting = false;
+  els.btnRenameSubmit.disabled = false;
+  els.btnRenameCancel.disabled = false;
   els.modalRename.hidden = true;
 }
 
-els.btnRenameCancel.addEventListener('click', closeRenameModal);
+els.btnRenameCancel.addEventListener('click', () => {
+  if (!state.renameSubmitting) {
+    closeRenameModal();
+  }
+});
 
 els.formRenamePet.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (!state.renamingPetId) return;
+  if (!state.renamingPetId || state.renameSubmitting) return;
 
-  const check = validateModalNames(els.renameStudentInput, els.renamePetInput);
+  const check = validateModalNames(renameFormFields);
   if (!check.ok) {
-    setRenameFieldErrors(check.errors);
+    setModalFieldErrors(renameFormFields, check.errors);
     return;
   }
   const { studentName, petName } = check;
-  setRenameFieldErrors({});
+  setModalFieldErrors(renameFormFields, {});
 
+  state.renameSubmitting = true;
+  els.btnRenameSubmit.disabled = true;
+  els.btnRenameCancel.disabled = true;
+  const targetPetId = state.renamingPetId;
   const previousPets = state.pets;
   try {
-    const res = await fetch(`/api/pets/${encodeURIComponent(state.renamingPetId)}`, {
+    const res = await fetch(`/api/pets/${encodeURIComponent(targetPetId)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ studentName, petName }),
@@ -351,7 +372,7 @@ els.formRenamePet.addEventListener('submit', async (event) => {
     const body = await res.json();
     if (!res.ok) {
       if (body.errors) {
-        setRenameFieldErrors(body.errors);
+        setModalFieldErrors(renameFormFields, body.errors);
       } else {
         state.pets = previousPets;
         state.bannerError = body.error || '修改名称失败，已恢复原名称。';
@@ -369,12 +390,17 @@ els.formRenamePet.addEventListener('submit', async (event) => {
     state.bannerError = '无法连接本地神兽服务，已恢复原名称。';
     closeRenameModal();
     renderPets();
+  } finally {
+    state.renameSubmitting = false;
+    els.btnRenameSubmit.disabled = false;
+    els.btnRenameCancel.disabled = false;
   }
 });
 
-function openEraseModal(targets) {
+function openEraseModal(targets, selectedIds) {
   state.eraseModalOpen = true;
   state.eraseSubmitting = false;
+  state.pendingEraseSelectedIds = [...selectedIds];
   els.btnEraseConfirm.disabled = false;
   els.btnEraseCancel.disabled = false;
   els.eraseTargetList.innerHTML = '';
@@ -390,6 +416,7 @@ function openEraseModal(targets) {
 function closeEraseModal() {
   state.eraseModalOpen = false;
   state.eraseSubmitting = false;
+  state.pendingEraseSelectedIds = null;
   els.modalErase.hidden = true;
 }
 
@@ -401,23 +428,30 @@ els.btnEraseCancel.addEventListener('click', () => {
 
 els.btnEraseConfirm.addEventListener('click', async () => {
   if (state.eraseSubmitting) return;
+  const targetIds = state.pendingEraseSelectedIds ? [...state.pendingEraseSelectedIds] : [];
   state.eraseSubmitting = true;
   els.btnEraseConfirm.disabled = true;
   els.btnEraseCancel.disabled = true;
-  await enqueueScore(-1, { confirmErase: true });
+  await enqueueScore(-1, { confirmErase: true, selectedIdsOverride: targetIds });
   closeEraseModal();
 });
 
 els.formAddPet.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const check = validateModalNames(els.addStudentInput, els.addPetInput);
+  if (state.addSubmitting) return;
+
+  const check = validateModalNames(addFormFields);
   if (!check.ok) {
-    setAddFieldErrors(check.errors);
+    setModalFieldErrors(addFormFields, check.errors);
     return;
   }
   const { studentName, petName } = check;
-  setAddFieldErrors({});
+  setModalFieldErrors(addFormFields, {});
 
+  state.addSubmitting = true;
+  els.btnAddSubmit.disabled = true;
+  els.btnAddCancel.disabled = true;
+  const previousPets = state.pets;
   try {
     const res = await fetch('/api/pets', {
       method: 'POST',
@@ -431,10 +465,12 @@ els.formAddPet.addEventListener('submit', async (event) => {
     const body = await res.json();
     if (!res.ok) {
       if (body.errors) {
-        setAddFieldErrors(body.errors);
+        setModalFieldErrors(addFormFields, body.errors);
       } else {
+        state.pets = previousPets;
         state.bannerError = body.error || '创建神兽失败，请稍后重试。';
-        renderBanner();
+        closeAddModal();
+        renderPets();
       }
       return;
     }
@@ -443,16 +479,26 @@ els.formAddPet.addEventListener('submit', async (event) => {
     closeAddModal();
     renderPets();
   } catch {
+    state.pets = previousPets;
     state.bannerError = '保存新神兽失败，本地服务未响应。';
-    renderBanner();
+    closeAddModal();
+    renderPets();
+  } finally {
+    state.addSubmitting = false;
+    els.btnAddSubmit.disabled = false;
+    els.btnAddCancel.disabled = false;
   }
 });
 
-function enqueueScore(delta, { confirmErase = false } = {}) {
-  const selectedIds = [...state.selectedIds];
+function enqueueScore(delta, { confirmErase = false, selectedIdsOverride = null } = {}) {
+  const selectedIds = selectedIdsOverride ? [...selectedIdsOverride] : [...state.selectedIds];
   if (selectedIds.length === 0) return Promise.resolve();
 
   const run = async () => {
+    if (!confirmErase && state.eraseModalOpen) {
+      return;
+    }
+
     const previousPets = state.pets;
     const prevStages = new Map(previousPets.map((p) => [p.id, p.stageNumber]));
 
@@ -471,7 +517,7 @@ function enqueueScore(delta, { confirmErase = false } = {}) {
       }
 
       if (body.status === 'needs_confirm') {
-        openEraseModal(body.zeroEraseTargets || []);
+        openEraseModal(body.zeroEraseTargets || [], selectedIds);
         return;
       }
 
@@ -479,7 +525,7 @@ function enqueueScore(delta, { confirmErase = false } = {}) {
         state.selectedIds.delete(removedId);
       }
 
-      state.leveledUpIds = new Set(
+      state.stageUpIds = new Set(
         (body.pets || [])
           .filter((p) => (prevStages.get(p.id) ?? p.stageNumber) < p.stageNumber)
           .map((p) => p.id),

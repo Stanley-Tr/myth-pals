@@ -66,6 +66,7 @@ export function enrichPetView(pet, catalog) {
     xp: pet.xp,
     level,
     progress,
+    xpPerLevel: XP_PER_LEVEL,
     badges,
     stageNumber: stage.stageNumber,
     stageAsset: `/assets/pets/${stage.assetFile}`,

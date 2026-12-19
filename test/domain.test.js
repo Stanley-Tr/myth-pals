@@ -82,6 +82,7 @@ test('enrichPetView builds complete view model with stage asset URL', () => {
     xp: 0,
     level: 0,
     progress: 0,
+    xpPerLevel: 10,
     badges: 0,
     stageNumber: 1,
     stageAsset: '/assets/pets/tiger_01.png',

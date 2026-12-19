@@ -4,39 +4,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createAppServer } from '../src/server.js';
 import { DEFAULT_SPECIES_LIST, createPetCatalog } from '../src/domain/pet-catalog.js';
 import { enrichPetView } from '../src/domain/scoring.js';
-
-async function startTestServer(dataDir, catalog) {
-  const app = createAppServer({ dataDir, catalog });
-  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
-  const addr = app.server.address();
-  const baseUrl = `http://127.0.0.1:${addr.port}`;
-  return {
-    baseUrl,
-    close: () => new Promise((resolve) => app.server.close(resolve)),
-  };
-}
-
-async function createPet(baseUrl, studentName, petName, speciesId) {
-  const res = await fetch(`${baseUrl}/api/pets`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ studentName, petName, speciesId }),
-  });
-  assert.equal(res.status, 201);
-  return (await res.json()).pet;
-}
-
-async function scorePets(baseUrl, selectedIds, delta) {
-  const res = await fetch(`${baseUrl}/api/pets/score`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ selectedIds, delta }),
-  });
-  return { status: res.status, body: await res.json() };
-}
+import { createPet, scorePets, startTestServer } from './helpers.js';
 
 test('T06–T14 & T22: batch +1/-1 scoring, level up/down transitions, 1->0 stay, and 10x concurrent +1', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t2-'));
