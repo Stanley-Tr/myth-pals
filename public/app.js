@@ -9,12 +9,17 @@ const state = {
   corruptDataMode: false,
   stageUpIds: new Set(),
   levelUpAnimations: new Map(),
+  openMenuPetId: null,
   renamingPetId: null,
+  removingPet: null,
   addSubmitting: false,
   renameSubmitting: false,
+  removeSubmitting: false,
   addScoreTier: 'achieve',
   addScoreStandardItemId: null,
   addScoreSubmitting: false,
+  deductScoreDelta: -1,
+  deductScoreSubmitting: false,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -57,6 +62,17 @@ const els = {
   addScoreDetail: document.getElementById('add-score-detail'),
   btnAddScoreCancel: document.getElementById('btn-add-score-cancel'),
   btnAddScoreSubmit: document.getElementById('btn-add-score-submit'),
+  modalDeductScore: document.getElementById('modal-deduct-score'),
+  formDeductScore: document.getElementById('form-deduct-score'),
+  deductScoreTargets: document.getElementById('deduct-score-targets'),
+  deductScoreDeltas: document.getElementById('deduct-score-deltas'),
+  deductScoreNote: document.getElementById('deduct-score-note'),
+  btnDeductScoreCancel: document.getElementById('btn-deduct-score-cancel'),
+  btnDeductScoreSubmit: document.getElementById('btn-deduct-score-submit'),
+  modalRemovePet: document.getElementById('modal-remove-pet'),
+  removePetTargetLabel: document.getElementById('remove-pet-target-label'),
+  btnRemovePetCancel: document.getElementById('btn-remove-pet-cancel'),
+  btnRemovePetConfirm: document.getElementById('btn-remove-pet-confirm'),
 };
 
 const addFormFields = {
@@ -220,22 +236,73 @@ function renderPets() {
     img.className = `pet-image ${stageClass}${animClass}`;
     visual.appendChild(img);
 
-    // Footer: bottom-left rename button, bottom-right petName
+    // Footer: bottom-left ⋯ actions menu (rename / remove), bottom-right petName
     const footer = document.createElement('div');
     footer.className = 'card-footer';
-    const renameBtn = document.createElement('button');
-    renameBtn.type = 'button';
-    renameBtn.className = 'btn btn-ghost btn-small btn-rename';
-    renameBtn.textContent = '改名';
-    renameBtn.dataset.petId = pet.id;
-    renameBtn.addEventListener('click', () => openRenameModal(pet));
+
+    const footerActions = document.createElement('div');
+    footerActions.className = 'card-footer-actions';
+
+    const menuWrap = document.createElement('div');
+    menuWrap.className = 'card-menu-wrap';
+
+    const isMenuOpen = state.openMenuPetId === pet.id;
+    const moreBtn = document.createElement('button');
+    moreBtn.type = 'button';
+    moreBtn.className = 'btn btn-ghost btn-small btn-more';
+    moreBtn.textContent = '⋯';
+    moreBtn.setAttribute('aria-label', `${pet.studentName} 的 ${pet.petName} 更多操作`);
+    moreBtn.setAttribute('aria-haspopup', 'menu');
+    moreBtn.setAttribute('aria-expanded', String(isMenuOpen));
+    moreBtn.dataset.petId = pet.id;
+    moreBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      state.openMenuPetId = state.openMenuPetId === pet.id ? null : pet.id;
+      renderPets();
+    });
+
+    menuWrap.appendChild(moreBtn);
+    if (isMenuOpen) {
+      const menu = document.createElement('div');
+      menu.className = 'card-menu';
+      menu.setAttribute('role', 'menu');
+
+      const renameItem = document.createElement('button');
+      renameItem.type = 'button';
+      renameItem.className = 'card-menu-item';
+      renameItem.setAttribute('role', 'menuitem');
+      renameItem.textContent = '改名';
+      renameItem.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.openMenuPetId = null;
+        renderPets();
+        openRenameModal(pet);
+      });
+
+      const removeItem = document.createElement('button');
+      removeItem.type = 'button';
+      removeItem.className = 'card-menu-item card-menu-item-warn';
+      removeItem.setAttribute('role', 'menuitem');
+      removeItem.textContent = '移除神兽';
+      removeItem.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.openMenuPetId = null;
+        renderPets();
+        openRemovePetModal(pet);
+      });
+
+      menu.append(renameItem, removeItem);
+      menuWrap.appendChild(menu);
+    }
+
+    footerActions.appendChild(menuWrap);
 
     const petNameEl = document.createElement('div');
     petNameEl.className = 'pet-name';
     petNameEl.textContent = pet.petName;
     petNameEl.title = pet.petName;
 
-    footer.append(renameBtn, petNameEl);
+    footer.append(footerActions, petNameEl);
     card.append(header, visual, footer);
     els.petGrid.appendChild(card);
   }
@@ -365,14 +432,28 @@ els.btnAddCancel.addEventListener('click', () => {
   }
 });
 
+document.addEventListener('click', () => {
+  if (state.openMenuPetId !== null) {
+    state.openMenuPetId = null;
+    renderPets();
+  }
+});
+
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  if (!els.modalAdd.hidden && !state.addSubmitting) {
+  if (state.openMenuPetId !== null) {
+    state.openMenuPetId = null;
+    renderPets();
+  } else if (!els.modalAdd.hidden && !state.addSubmitting) {
     closeAddModal();
   } else if (!els.modalRename.hidden && !state.renameSubmitting) {
     closeRenameModal();
   } else if (!els.modalAddScore.hidden && !state.addScoreSubmitting) {
     closeAddScoreModal();
+  } else if (!els.modalDeductScore.hidden && !state.deductScoreSubmitting) {
+    closeDeductScoreModal();
+  } else if (!els.modalRemovePet.hidden && !state.removeSubmitting) {
+    closeRemovePetModal();
   }
 });
 
@@ -763,47 +844,199 @@ els.formAddScore.addEventListener('submit', (event) => {
   frontendScoreQueue = frontendScoreQueue.then(run, run);
 });
 
-function enqueueQuickScore(endpoint, payload) {
-  const selectedIds = [...state.selectedIds];
-  if (selectedIds.length === 0) return Promise.resolve();
+const DEDUCT_OPTIONS = [
+  { delta: -1, label: '-1 分', desc: '轻微提醒' },
+  { delta: -3, label: '-3 分', desc: '常规纠错' },
+  { delta: -5, label: '-5 分', desc: '重点提醒' },
+];
+
+function renderDeductScoreTargets() {
+  els.deductScoreTargets.innerHTML = '';
+  const selectedPets = state.pets.filter(
+    (pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id),
+  );
+  for (const pet of selectedPets) {
+    const chip = document.createElement('span');
+    chip.className = 'target-chip target-chip-brown';
+    chip.textContent = `${pet.studentName} · ${pet.petName}`;
+    els.deductScoreTargets.appendChild(chip);
+  }
+}
+
+function renderDeductScoreDeltas() {
+  els.deductScoreDeltas.innerHTML = '';
+  for (const opt of DEDUCT_OPTIONS) {
+    const isSelected = opt.delta === state.deductScoreDelta;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `deduct-delta-btn${isSelected ? ' is-selected' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+    btn.dataset.delta = String(opt.delta);
+
+    const valueEl = document.createElement('span');
+    valueEl.className = 'deduct-delta-value';
+    valueEl.textContent = opt.label;
+
+    const descEl = document.createElement('span');
+    descEl.className = 'deduct-delta-desc';
+    descEl.textContent = opt.desc;
+
+    btn.append(valueEl, descEl);
+    btn.addEventListener('click', () => {
+      if (state.deductScoreSubmitting) return;
+      state.deductScoreDelta = opt.delta;
+      renderDeductScoreDeltas();
+    });
+    els.deductScoreDeltas.appendChild(btn);
+  }
+}
+
+function openDeductScoreModal() {
+  const selectableSelected = state.pets.filter(
+    (pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id),
+  );
+  if (selectableSelected.length === 0) return;
+
+  state.deductScoreSubmitting = false;
+  els.btnDeductScoreSubmit.disabled = false;
+  els.btnDeductScoreCancel.disabled = false;
+  state.deductScoreDelta = -1;
+  els.deductScoreNote.value = '';
+  renderDeductScoreTargets();
+  renderDeductScoreDeltas();
+  els.modalDeductScore.hidden = false;
+}
+
+function closeDeductScoreModal() {
+  state.deductScoreSubmitting = false;
+  els.btnDeductScoreSubmit.disabled = false;
+  els.btnDeductScoreCancel.disabled = false;
+  els.modalDeductScore.hidden = true;
+}
+
+els.btnDeductScoreCancel.addEventListener('click', () => {
+  if (!state.deductScoreSubmitting) {
+    closeDeductScoreModal();
+  }
+});
+
+els.formDeductScore.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (state.deductScoreSubmitting) return;
+
+  const selectedIds = state.pets
+    .filter((pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id))
+    .map((pet) => pet.id);
+  if (selectedIds.length === 0) {
+    closeDeductScoreModal();
+    return;
+  }
+
+  state.deductScoreSubmitting = true;
+  els.btnDeductScoreSubmit.disabled = true;
+  els.btnDeductScoreCancel.disabled = true;
+  const delta = state.deductScoreDelta;
+  const note = els.deductScoreNote.value.trim();
 
   const run = async () => {
     const previousPets = state.pets;
-    const prevStages = new Map(previousPets.map((p) => [p.id, p.stageNumber]));
-
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch('/api/pets/score/deduct', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, selectedIds }),
+        body: JSON.stringify({ selectedIds, delta, note }),
       });
       const body = await res.json();
       if (!res.ok) {
         state.pets = previousPets;
-        state.bannerError = body.error || '计分保存失败，已恢复原分数。';
+        state.bannerError = body.error || '扣分保存失败，已恢复原分数。';
+        closeDeductScoreModal();
         renderPets();
         return;
       }
 
-      state.stageUpIds = new Set(
-        (body.pets || [])
-          .filter((p) => (prevStages.get(p.id) ?? p.stageNumber) < p.stageNumber)
-          .map((p) => p.id),
-      );
-
       syncPayloadState(body);
       state.bannerError = null;
+      closeDeductScoreModal();
       renderPets();
     } catch {
       state.pets = previousPets;
       state.bannerError = '无法连接本地神兽服务，已恢复原分数。';
+      closeDeductScoreModal();
       renderPets();
+    } finally {
+      state.deductScoreSubmitting = false;
+      els.btnDeductScoreSubmit.disabled = false;
+      els.btnDeductScoreCancel.disabled = false;
     }
   };
 
   frontendScoreQueue = frontendScoreQueue.then(run, run);
-  return frontendScoreQueue;
+});
+
+function openRemovePetModal(pet) {
+  state.removingPet = pet;
+  state.removeSubmitting = false;
+  els.btnRemovePetConfirm.disabled = false;
+  els.btnRemovePetCancel.disabled = false;
+  els.removePetTargetLabel.textContent = `「${pet.studentName}」的「${pet.petName}」`;
+  els.modalRemovePet.hidden = false;
+  els.btnRemovePetCancel.focus();
 }
+
+function closeRemovePetModal() {
+  state.removingPet = null;
+  state.removeSubmitting = false;
+  els.btnRemovePetConfirm.disabled = false;
+  els.btnRemovePetCancel.disabled = false;
+  els.modalRemovePet.hidden = true;
+}
+
+els.btnRemovePetCancel.addEventListener('click', () => {
+  if (!state.removeSubmitting) {
+    closeRemovePetModal();
+  }
+});
+
+els.btnRemovePetConfirm.addEventListener('click', async () => {
+  if (!state.removingPet || state.removeSubmitting) return;
+  const targetPet = state.removingPet;
+  state.removeSubmitting = true;
+  els.btnRemovePetConfirm.disabled = true;
+  els.btnRemovePetCancel.disabled = true;
+
+  const previousPets = state.pets;
+  try {
+    const res = await fetch(`/api/pets/${encodeURIComponent(targetPet.id)}`, {
+      method: 'DELETE',
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      state.pets = previousPets;
+      state.bannerError = body.error || '移除神兽失败，已恢复原名单。';
+      closeRemovePetModal();
+      renderPets();
+      return;
+    }
+
+    state.selectedIds.delete(targetPet.id);
+    clearLevelUpAnimation(targetPet.id);
+    syncPayloadState(body);
+    state.bannerError = null;
+    closeRemovePetModal();
+    renderPets();
+  } catch {
+    state.pets = previousPets;
+    state.bannerError = '无法连接本地神兽服务，已恢复原名单。';
+    closeRemovePetModal();
+    renderPets();
+  } finally {
+    state.removeSubmitting = false;
+    els.btnRemovePetConfirm.disabled = false;
+    els.btnRemovePetCancel.disabled = false;
+  }
+});
 
 els.btnSelectAll.addEventListener('click', () => {
   state.selectedIds = new Set(getSelectablePets().map((p) => p.id));
@@ -817,11 +1050,6 @@ els.btnClearSelection.addEventListener('click', () => {
 
 els.btnAddXp.addEventListener('click', openAddScoreModal);
 
-els.btnSubXp.addEventListener('click', () => {
-  enqueueQuickScore('/api/pets/score/deduct', {
-    delta: -1,
-    note: '',
-  });
-});
+els.btnSubXp.addEventListener('click', openDeductScoreModal);
 
 loadInitialState();

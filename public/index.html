@@ -29,7 +29,7 @@
           </div>
           <div class="scoring-group">
             <button type="button" id="btn-add-xp" class="btn btn-blue" disabled>＋ 加分</button>
-            <button type="button" id="btn-sub-xp" class="btn btn-brown" disabled>－ 扣一分</button>
+            <button type="button" id="btn-sub-xp" class="btn btn-brown" disabled>－ 扣分</button>
           </div>
         </div>
       </div>
@@ -177,6 +177,62 @@
           <button type="submit" id="btn-add-score-submit" class="btn btn-blue">确认加分</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- E: 记录扣分弹层 -->
+  <div id="modal-deduct-score" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-deduct-score" role="dialog" aria-modal="true" aria-labelledby="modal-deduct-score-title">
+      <h2 id="modal-deduct-score-title" class="modal-title">记录扣分</h2>
+      <form id="form-deduct-score" novalidate>
+        <div class="form-field">
+          <span class="field-label">本次调整神兽</span>
+          <div id="deduct-score-targets" class="target-chips"></div>
+        </div>
+
+        <p class="deduct-notice">温和提醒：最低停在 -1 分，不会删除神兽。</p>
+
+        <div class="form-field">
+          <span class="field-label">选择扣分分值</span>
+          <div id="deduct-score-deltas" class="deduct-delta-grid" role="radiogroup" aria-label="选择扣分分值"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="deduct-score-note" class="field-label">简短备注（选填）</label>
+          <input
+            id="deduct-score-note"
+            name="note"
+            type="text"
+            class="field-input"
+            placeholder="例如：忘记按约定整理玩具"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-deduct-score-cancel" class="btn btn-ghost">取消</button>
+          <button type="submit" id="btn-deduct-score-submit" class="btn btn-brown-solid">确认扣分</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- F: 显式移除神兽二次确认弹层 -->
+  <div id="modal-remove-pet" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-remove-pet" role="dialog" aria-modal="true" aria-labelledby="modal-remove-pet-title">
+      <h2 id="modal-remove-pet-title" class="modal-title">确认移除神兽？</h2>
+      <div class="remove-notice">
+        <p class="remove-desc">
+          确定要移除 <strong id="remove-pet-target-label"></strong> 吗？
+        </p>
+        <p class="remove-subdesc">
+          此操作仅用于清理误建的神兽记录，日常扣分绝不会自动移除神兽。
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-remove-pet-cancel" class="btn btn-ghost">取消</button>
+        <button type="button" id="btn-remove-pet-confirm" class="btn btn-warm-confirm">确认移除</button>
+      </div>
     </div>
   </div>
 

@@ -330,6 +330,38 @@ export function createAppServer({
     sendJson(res, 200, result);
   }
 
+  async function handleDeletePet(res, pathname) {
+    const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
+    if (!petId || petId.includes('/')) {
+      sendNotFound(res);
+      return;
+    }
+
+    const result = await runExclusive(async () => {
+      const state = await repo.readState();
+      const idx = state.pets.findIndex((p) => p.id === petId);
+      if (idx === -1) {
+        return null;
+      }
+      const nextPets = state.pets.filter((p) => p.id !== petId);
+      const nextState = await saveState({
+        ...state,
+        pets: nextPets,
+      });
+      return {
+        removedPetId: petId,
+        ...buildAppPayload(nextState),
+      };
+    });
+
+    if (!result) {
+      sendJson(res, 404, { code: 'NOT_FOUND', error: '未找到对应的神兽记录' });
+      return;
+    }
+
+    sendJson(res, 200, result);
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const pathname = url.pathname;
@@ -358,6 +390,10 @@ export function createAppServer({
       }
       if (req.method === 'PATCH' && pathname.startsWith('/api/pets/')) {
         await handleRenamePet(req, res, pathname);
+        return;
+      }
+      if (req.method === 'DELETE' && pathname.startsWith('/api/pets/')) {
+        await handleDeletePet(res, pathname);
         return;
       }
       if (req.method === 'GET' && (await handleStaticRequest(res, pathname))) {
