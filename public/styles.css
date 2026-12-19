@@ -376,6 +376,25 @@ body {
   max-width: 210px;
 }
 
+@keyframes stageLevelUp {
+  0% {
+    transform: scale(0.88);
+    filter: drop-shadow(0 0 0 rgba(229, 152, 36, 0));
+  }
+  55% {
+    transform: scale(1.06);
+    filter: drop-shadow(0 6px 14px rgba(229, 152, 36, 0.35));
+  }
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 rgba(229, 152, 36, 0));
+  }
+}
+
+.pet-image.is-level-up {
+  animation: stageLevelUp 0.55s ease-out;
+}
+
 .card-footer {
   display: flex;
   align-items: center;

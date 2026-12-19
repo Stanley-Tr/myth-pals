@@ -66,3 +66,50 @@ export function enrichPetView(pet, catalog) {
     stageAsset: `/assets/pets/${stage.assetFile}`,
   };
 }
+
+export function applyBatchScore(pets, selectedIds, delta, { confirmErase = false } = {}) {
+  if (delta !== 1 && delta !== -1) {
+    throw new RangeError(`每次计分仅允许 +1 或 -1，收到: ${delta}`);
+  }
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
+    throw new Error('请先选择至少一只神兽');
+  }
+
+  const selectedSet = new Set(selectedIds);
+  const zeroEraseTargets = pets.filter(
+    (pet) => selectedSet.has(pet.id) && pet.xp + delta < 0,
+  );
+
+  if (zeroEraseTargets.length > 0 && !confirmErase) {
+    return {
+      status: 'needs_confirm',
+      zeroEraseTargets,
+      removedIds: [],
+      nextPets: pets,
+    };
+  }
+
+  const eraseSet = new Set(zeroEraseTargets.map((pet) => pet.id));
+  const nextPets = [];
+
+  for (const pet of pets) {
+    if (eraseSet.has(pet.id)) {
+      continue;
+    }
+    if (selectedSet.has(pet.id)) {
+      nextPets.push({
+        ...pet,
+        xp: pet.xp + delta,
+      });
+    } else {
+      nextPets.push(pet);
+    }
+  }
+
+  return {
+    status: 'applied',
+    zeroEraseTargets,
+    removedIds: [...eraseSet],
+    nextPets,
+  };
+}

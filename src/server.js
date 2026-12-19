@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { createPetCatalog } from './domain/pet-catalog.js';
-import { enrichPetView, validatePetNames } from './domain/scoring.js';
+import { applyBatchScore, enrichPetView, validatePetNames } from './domain/scoring.js';
 import { CorruptDataError, createPetRepository } from './storage/pet-repository.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -150,6 +150,55 @@ export function createAppServer({
         });
 
         sendJson(res, 201, result);
+        return;
+      }
+
+      // Batch score (+1 / -1)
+      if (req.method === 'POST' && pathname === '/api/pets/score') {
+        const body = await readJsonBody(req);
+        const selectedIds = Array.isArray(body.selectedIds) ? body.selectedIds : [];
+        const delta = body.delta;
+        const confirmErase = Boolean(body.confirmErase);
+
+        if (selectedIds.length === 0 || (delta !== 1 && delta !== -1)) {
+          sendJson(res, 400, {
+            code: 'BAD_REQUEST',
+            error: '计分请求参数无效：需要至少一只神兽且 delta 为 +1 或 -1',
+          });
+          return;
+        }
+
+        const result = await runExclusive(async () => {
+          const state = await repo.readState();
+          const outcome = applyBatchScore(state.pets, selectedIds, delta, {
+            confirmErase,
+          });
+
+          if (outcome.status === 'needs_confirm') {
+            return {
+              status: 'needs_confirm',
+              zeroEraseTargets: outcome.zeroEraseTargets.map((p) =>
+                enrichPetView(p, catalog),
+              ),
+              removedIds: [],
+              pets: state.pets.map((p) => enrichPetView(p, catalog)),
+            };
+          }
+
+          const nextState = {
+            schemaVersion: 1,
+            pets: outcome.nextPets,
+          };
+          await repo.writeState(nextState);
+          return {
+            status: 'applied',
+            zeroEraseTargets: [],
+            removedIds: outcome.removedIds,
+            pets: nextState.pets.map((p) => enrichPetView(p, catalog)),
+          };
+        });
+
+        sendJson(res, 200, result);
         return;
       }
 

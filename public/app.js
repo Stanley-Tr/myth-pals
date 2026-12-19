@@ -4,10 +4,18 @@ const state = {
   selectedIds: new Set(),
   selectedSpeciesId: 'white_tiger',
   bannerError: null,
+  leveledUpIds: new Set(),
 };
+
+let frontendScoreQueue = Promise.resolve();
 
 const els = {
   toolbarActions: document.getElementById('toolbar-actions'),
+  selectionCount: document.getElementById('selection-count'),
+  btnSelectAll: document.getElementById('btn-select-all'),
+  btnClearSelection: document.getElementById('btn-clear-selection'),
+  btnAddXp: document.getElementById('btn-add-xp'),
+  btnSubXp: document.getElementById('btn-sub-xp'),
   bannerArea: document.getElementById('banner-area'),
   emptyState: document.getElementById('empty-state'),
   petGrid: document.getElementById('pet-grid'),
@@ -22,6 +30,16 @@ const els = {
   addSpeciesList: document.getElementById('add-species-list'),
   btnAddCancel: document.getElementById('btn-add-cancel'),
 };
+
+function renderToolbar() {
+  const count = state.selectedIds.size;
+  els.selectionCount.textContent = `已选择 ${count} 只`;
+  els.selectionCount.classList.toggle('is-active', count > 0);
+  els.btnAddXp.disabled = count === 0;
+  els.btnSubXp.disabled = count === 0;
+  els.btnClearSelection.disabled = count === 0;
+  els.btnSelectAll.disabled = state.pets.length === 0 || count === state.pets.length;
+}
 
 function renderBanner() {
   if (!state.bannerError) {
@@ -45,6 +63,7 @@ function renderPets() {
   els.emptyState.hidden = hasPets;
   els.petGrid.hidden = !hasPets;
   els.toolbarActions.hidden = !hasPets;
+  renderToolbar();
 
   if (!hasPets) {
     els.petGrid.innerHTML = '';
@@ -76,6 +95,14 @@ function renderPets() {
     circle.className = 'select-circle';
     circle.textContent = '✓';
     selectBtn.appendChild(circle);
+    selectBtn.addEventListener('click', () => {
+      if (state.selectedIds.has(pet.id)) {
+        state.selectedIds.delete(pet.id);
+      } else {
+        state.selectedIds.add(pet.id);
+      }
+      renderPets();
+    });
 
     const stats = document.createElement('div');
     stats.className = 'stats-box';
@@ -90,14 +117,15 @@ function renderPets() {
 
     header.append(studentEl, selectBtn, stats);
 
-    // Center: large transparent PNG
+    // Center: large transparent PNG (clicking image never toggles selection or scores)
     const visual = document.createElement('div');
     visual.className = 'card-visual';
     const img = document.createElement('img');
     img.src = pet.stageAsset;
     img.alt = `${pet.studentName}的${pet.petName}（${pet.speciesName}第${pet.stageNumber}成长阶段）`;
     const stageClass = pet.stageNumber >= 3 ? 'stage-3' : `stage-${pet.stageNumber}`;
-    img.className = `pet-image ${stageClass}`;
+    const animClass = state.leveledUpIds.has(pet.id) ? ' is-level-up' : '';
+    img.className = `pet-image ${stageClass}${animClass}`;
     visual.appendChild(img);
 
     // Footer: bottom-left rename button, bottom-right petName
@@ -118,6 +146,7 @@ function renderPets() {
     card.append(header, visual, footer);
     els.petGrid.appendChild(card);
   }
+  state.leveledUpIds.clear();
 }
 
 function renderSpeciesSelector() {
@@ -266,6 +295,75 @@ els.formAddPet.addEventListener('submit', async (event) => {
     state.bannerError = '保存新神兽失败，本地服务未响应。';
     renderBanner();
   }
+});
+
+function enqueueScore(delta, { confirmErase = false } = {}) {
+  const selectedIds = [...state.selectedIds];
+  if (selectedIds.length === 0) return Promise.resolve();
+
+  const run = async () => {
+    const previousPets = state.pets;
+    const prevStages = new Map(previousPets.map((p) => [p.id, p.stageNumber]));
+
+    try {
+      const res = await fetch('/api/pets/score', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selectedIds, delta, confirmErase }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        state.pets = previousPets;
+        state.bannerError = body.error || '计分保存失败，已恢复原分数。';
+        renderPets();
+        return;
+      }
+
+      if (body.status === 'needs_confirm') {
+        // Ticket 3 will open D 抹除确认弹层 here
+        return;
+      }
+
+      for (const removedId of body.removedIds || []) {
+        state.selectedIds.delete(removedId);
+      }
+
+      state.leveledUpIds = new Set(
+        (body.pets || [])
+          .filter((p) => (prevStages.get(p.id) ?? p.stageNumber) < p.stageNumber)
+          .map((p) => p.id),
+      );
+
+      state.pets = body.pets || [];
+      state.bannerError = null;
+      renderPets();
+    } catch {
+      state.pets = previousPets;
+      state.bannerError = '无法连接本地神兽服务，已恢复原分数。';
+      renderPets();
+    }
+  };
+
+  frontendScoreQueue = frontendScoreQueue.then(run, run);
+  return frontendScoreQueue;
+}
+
+els.btnSelectAll.addEventListener('click', () => {
+  state.selectedIds = new Set(state.pets.map((p) => p.id));
+  renderPets();
+});
+
+els.btnClearSelection.addEventListener('click', () => {
+  state.selectedIds.clear();
+  renderPets();
+});
+
+els.btnAddXp.addEventListener('click', () => {
+  enqueueScore(1);
+});
+
+els.btnSubXp.addEventListener('click', () => {
+  enqueueScore(-1);
 });
 
 loadInitialState();
