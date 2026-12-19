@@ -4,6 +4,7 @@ const state = {
   selectedIds: new Set(),
   selectedSpeciesId: 'white_tiger',
   bannerError: null,
+  corruptDataMode: false,
   leveledUpIds: new Set(),
   renamingPetId: null,
   eraseModalOpen: false,
@@ -73,8 +74,9 @@ function renderBanner() {
 function renderPets() {
   renderBanner();
 
+  els.btnAddPet.disabled = state.corruptDataMode;
   const hasPets = state.pets.length > 0;
-  els.emptyState.hidden = hasPets;
+  els.emptyState.hidden = hasPets || state.corruptDataMode;
   els.petGrid.hidden = !hasPets;
   els.toolbarActions.hidden = !hasPets;
   renderToolbar();
@@ -243,13 +245,20 @@ async function loadInitialState() {
     const res = await fetch('/api/pets');
     const body = await res.json();
     if (!res.ok) {
-      state.bannerError = body.error || '读取班级神兽数据失败，请检查本地数据文件。';
+      if (body.code === 'CORRUPT_DATA') {
+        state.corruptDataMode = true;
+        const pathHint = body.filePath ? `（文件路径：${body.filePath}）` : '';
+        state.bannerError = `读取本地数据失败：${body.error}。系统已保留原文件未做覆盖${pathHint}，请先备份或修复该文件后刷新页面。`;
+      } else {
+        state.bannerError = body.error || '读取班级神兽数据失败，请检查本地数据文件。';
+      }
       if (Array.isArray(body.species)) {
         state.species = body.species;
       }
       renderPets();
       return;
     }
+    state.corruptDataMode = false;
     state.pets = body.pets || [];
     state.species = body.species || [];
     state.bannerError = null;
