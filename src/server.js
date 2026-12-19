@@ -202,6 +202,58 @@ export function createAppServer({
         return;
       }
 
+      // Rename pet (studentName + petName only)
+      if (req.method === 'PATCH' && pathname.startsWith('/api/pets/')) {
+        const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
+        if (!petId || petId.includes('/')) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+
+        const body = await readJsonBody(req);
+        const nameCheck = validatePetNames(body.studentName, body.petName);
+        if (!nameCheck.ok) {
+          sendJson(res, 400, {
+            error: '输入校验未通过',
+            errors: nameCheck.errors,
+          });
+          return;
+        }
+
+        const result = await runExclusive(async () => {
+          const state = await repo.readState();
+          const idx = state.pets.findIndex((p) => p.id === petId);
+          if (idx === -1) {
+            return null;
+          }
+          const updatedPet = {
+            ...state.pets[idx],
+            studentName: nameCheck.studentName,
+            petName: nameCheck.petName,
+          };
+          const nextPets = [...state.pets];
+          nextPets[idx] = updatedPet;
+          const nextState = {
+            schemaVersion: 1,
+            pets: nextPets,
+          };
+          await repo.writeState(nextState);
+          return {
+            pet: enrichPetView(updatedPet, catalog),
+            pets: nextState.pets.map((p) => enrichPetView(p, catalog)),
+          };
+        });
+
+        if (!result) {
+          sendJson(res, 404, { code: 'NOT_FOUND', error: '未找到对应的神兽记录' });
+          return;
+        }
+
+        sendJson(res, 200, result);
+        return;
+      }
+
       // Static routes
       if (req.method === 'GET') {
         if (pathname === '/' || pathname === '/index.html') {

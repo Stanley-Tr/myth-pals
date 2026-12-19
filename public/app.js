@@ -5,6 +5,9 @@ const state = {
   selectedSpeciesId: 'white_tiger',
   bannerError: null,
   leveledUpIds: new Set(),
+  renamingPetId: null,
+  eraseModalOpen: false,
+  eraseSubmitting: false,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -29,6 +32,17 @@ const els = {
   addPetError: document.getElementById('add-pet-error'),
   addSpeciesList: document.getElementById('add-species-list'),
   btnAddCancel: document.getElementById('btn-add-cancel'),
+  modalRename: document.getElementById('modal-rename'),
+  formRenamePet: document.getElementById('form-rename-pet'),
+  renameStudentInput: document.getElementById('rename-student-name'),
+  renamePetInput: document.getElementById('rename-pet-name'),
+  renameStudentError: document.getElementById('rename-student-error'),
+  renamePetError: document.getElementById('rename-pet-error'),
+  btnRenameCancel: document.getElementById('btn-rename-cancel'),
+  modalErase: document.getElementById('modal-erase'),
+  eraseTargetList: document.getElementById('erase-target-list'),
+  btnEraseCancel: document.getElementById('btn-erase-cancel'),
+  btnEraseConfirm: document.getElementById('btn-erase-confirm'),
 };
 
 function renderToolbar() {
@@ -136,6 +150,7 @@ function renderPets() {
     renameBtn.className = 'btn btn-ghost btn-small btn-rename';
     renameBtn.textContent = '改名';
     renameBtn.dataset.petId = pet.id;
+    renameBtn.addEventListener('click', () => openRenameModal(pet));
 
     const petNameEl = document.createElement('div');
     petNameEl.className = 'pet-name';
@@ -250,9 +265,133 @@ els.btnEmptyAdd.addEventListener('click', openAddModal);
 els.btnAddCancel.addEventListener('click', closeAddModal);
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !els.modalAdd.hidden) {
+  if (event.key !== 'Escape') return;
+  if (!els.modalAdd.hidden) {
     closeAddModal();
+  } else if (!els.modalRename.hidden) {
+    closeRenameModal();
+  } else if (!els.modalErase.hidden && !state.eraseSubmitting) {
+    closeEraseModal();
   }
+});
+
+function setRenameFieldErrors(errors = {}) {
+  if (errors.studentName) {
+    els.renameStudentInput.classList.add('is-invalid');
+    els.renameStudentError.textContent = errors.studentName;
+    els.renameStudentError.hidden = false;
+  } else {
+    els.renameStudentInput.classList.remove('is-invalid');
+    els.renameStudentError.hidden = true;
+    els.renameStudentError.textContent = '';
+  }
+
+  if (errors.petName) {
+    els.renamePetInput.classList.add('is-invalid');
+    els.renamePetError.textContent = errors.petName;
+    els.renamePetError.hidden = false;
+  } else {
+    els.renamePetInput.classList.remove('is-invalid');
+    els.renamePetError.hidden = true;
+    els.renamePetError.textContent = '';
+  }
+}
+
+function openRenameModal(pet) {
+  state.renamingPetId = pet.id;
+  els.renameStudentInput.value = pet.studentName;
+  els.renamePetInput.value = pet.petName;
+  setRenameFieldErrors({});
+  els.modalRename.hidden = false;
+  els.renameStudentInput.focus();
+}
+
+function closeRenameModal() {
+  state.renamingPetId = null;
+  els.modalRename.hidden = true;
+}
+
+els.btnRenameCancel.addEventListener('click', closeRenameModal);
+
+els.formRenamePet.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!state.renamingPetId) return;
+
+  const studentName = els.renameStudentInput.value.trim();
+  const petName = els.renamePetInput.value.trim();
+  const localErrors = {};
+  if (!studentName) localErrors.studentName = '请填写学生姓名';
+  if (!petName) localErrors.petName = '请填写神兽名称';
+  if (Object.keys(localErrors).length > 0) {
+    setRenameFieldErrors(localErrors);
+    return;
+  }
+
+  const previousPets = state.pets;
+  try {
+    const res = await fetch(`/api/pets/${encodeURIComponent(state.renamingPetId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName, petName }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      if (body.errors) {
+        setRenameFieldErrors(body.errors);
+      } else {
+        state.pets = previousPets;
+        state.bannerError = body.error || '修改名称失败，已恢复原名称。';
+        closeRenameModal();
+        renderPets();
+      }
+      return;
+    }
+    state.pets = body.pets || [];
+    state.bannerError = null;
+    closeRenameModal();
+    renderPets();
+  } catch {
+    state.pets = previousPets;
+    state.bannerError = '无法连接本地神兽服务，已恢复原名称。';
+    closeRenameModal();
+    renderPets();
+  }
+});
+
+function openEraseModal(targets) {
+  state.eraseModalOpen = true;
+  state.eraseSubmitting = false;
+  els.btnEraseConfirm.disabled = false;
+  els.btnEraseCancel.disabled = false;
+  els.eraseTargetList.innerHTML = '';
+  for (const pet of targets) {
+    const li = document.createElement('li');
+    li.textContent = `「${pet.studentName}」的「${pet.petName}」`;
+    els.eraseTargetList.appendChild(li);
+  }
+  els.modalErase.hidden = false;
+  els.btnEraseCancel.focus();
+}
+
+function closeEraseModal() {
+  state.eraseModalOpen = false;
+  state.eraseSubmitting = false;
+  els.modalErase.hidden = true;
+}
+
+els.btnEraseCancel.addEventListener('click', () => {
+  if (!state.eraseSubmitting) {
+    closeEraseModal();
+  }
+});
+
+els.btnEraseConfirm.addEventListener('click', async () => {
+  if (state.eraseSubmitting) return;
+  state.eraseSubmitting = true;
+  els.btnEraseConfirm.disabled = true;
+  els.btnEraseCancel.disabled = true;
+  await enqueueScore(-1, { confirmErase: true });
+  closeEraseModal();
 });
 
 els.formAddPet.addEventListener('submit', async (event) => {
@@ -320,7 +459,7 @@ function enqueueScore(delta, { confirmErase = false } = {}) {
       }
 
       if (body.status === 'needs_confirm') {
-        // Ticket 3 will open D 抹除确认弹层 here
+        openEraseModal(body.zeroEraseTargets || []);
         return;
       }
 
@@ -359,10 +498,12 @@ els.btnClearSelection.addEventListener('click', () => {
 });
 
 els.btnAddXp.addEventListener('click', () => {
+  if (state.eraseModalOpen) return;
   enqueueScore(1);
 });
 
 els.btnSubXp.addEventListener('click', () => {
+  if (state.eraseModalOpen) return;
   enqueueScore(-1);
 });
 
