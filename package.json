@@ -1,0 +1,15 @@
+{
+  "name": "myth-pals",
+  "version": "0.1.0",
+  "private": true,
+  "description": "班级神兽电子宠物 (Myth Pals) P0 本地应用",
+  "type": "module",
+  "scripts": {
+    "start": "node src/cli.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --check src/cli.js src/server.js src/domain/pet-catalog.js src/domain/scoring.js src/storage/pet-repository.js public/app.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
