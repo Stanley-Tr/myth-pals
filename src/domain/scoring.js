@@ -343,3 +343,48 @@ export function applyBatchDeductScore(
     logs,
   };
 }
+
+export function summarizePetGrowthLogs(growthLogs, petId) {
+  const countsByTier = {};
+  for (const tier of SCORING_TIERS) {
+    countsByTier[tier.key] = 0;
+  }
+  let totalPositiveCount = 0;
+  let totalDeductCount = 0;
+
+  for (const log of growthLogs) {
+    if (log.petId !== petId) continue;
+    if (log.type === 'add') {
+      totalPositiveCount += 1;
+      if (Object.hasOwn(countsByTier, log.tier)) {
+        countsByTier[log.tier] += 1;
+      }
+    } else if (log.type === 'deduct') {
+      totalDeductCount += 1;
+    }
+  }
+
+  return {
+    countsByTier,
+    totalPositiveCount,
+    totalDeductCount,
+  };
+}
+
+export function listPetGrowthLogs(growthLogs, petId) {
+  const indexed = [];
+  for (let idx = 0; idx < growthLogs.length; idx += 1) {
+    const log = growthLogs[idx];
+    if (log.petId === petId) {
+      indexed.push({ log, idx });
+    }
+  }
+  indexed.sort((a, b) => {
+    const timeDiff = Date.parse(b.log.timestamp) - Date.parse(a.log.timestamp);
+    if (!Number.isNaN(timeDiff) && timeDiff !== 0) {
+      return timeDiff;
+    }
+    return b.idx - a.idx;
+  });
+  return indexed.map((entry) => entry.log);
+}

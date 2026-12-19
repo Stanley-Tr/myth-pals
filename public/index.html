@@ -266,6 +266,19 @@
     </div>
   </div>
 
+  <!-- H: 成长记录成就回顾弹层 -->
+  <div id="modal-growth-logs" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-growth-logs" role="dialog" aria-modal="true" aria-labelledby="modal-growth-logs-title">
+      <h2 id="modal-growth-logs-title" class="modal-title">成长记录</h2>
+      <div id="growth-logs-summary" class="growth-summary"></div>
+      <p id="growth-logs-error" class="field-error" role="alert" hidden></p>
+      <ul id="growth-logs-list" class="growth-logs-list"></ul>
+      <div class="modal-footer">
+        <button type="button" id="btn-growth-logs-close" class="btn btn-ghost">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="/app.js"></script>
 </body>
 </html>

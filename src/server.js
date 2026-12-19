@@ -11,6 +11,8 @@ import {
   applyBatchAddScore,
   applyBatchDeductScore,
   enrichPetView,
+  listPetGrowthLogs,
+  summarizePetGrowthLogs,
   validatePetNames,
 } from './domain/scoring.js';
 import {
@@ -151,14 +153,17 @@ export function createAppServer({
     return next;
   }
 
-  function toPetViews(pets) {
-    return pets.map((pet) => enrichPetView(pet, catalog));
+  function toPetViews(pets, growthLogs = []) {
+    return pets.map((pet) => ({
+      ...enrichPetView(pet, catalog),
+      logSummary: summarizePetGrowthLogs(growthLogs, pet.id),
+    }));
   }
 
   function buildAppPayload(state) {
     return {
       schemaVersion: state.schemaVersion,
-      pets: toPetViews(state.pets),
+      pets: toPetViews(state.pets, state.growthLogs),
       species: catalog.listSpecies(),
       tiers: SCORING_TIERS,
       standardItems: groupStandardItemsByTier(state.standardItems),
@@ -499,6 +504,31 @@ export function createAppServer({
     sendJson(res, 200, result);
   }
 
+  async function handleGetPetLogs(res, pathname) {
+    const rawId = pathname.slice('/api/pets/'.length, -'/logs'.length);
+    const petId = decodeURIComponent(rawId);
+    if (!petId || petId.includes('/')) {
+      sendNotFound(res);
+      return;
+    }
+
+    const state = await repo.readState();
+    const pet = state.pets.find((p) => p.id === petId);
+    if (!pet) {
+      sendJson(res, 404, { code: 'NOT_FOUND', error: '未找到对应的神兽记录' });
+      return;
+    }
+
+    sendJson(res, 200, {
+      pet: {
+        ...enrichPetView(pet, catalog),
+        logSummary: summarizePetGrowthLogs(state.growthLogs, petId),
+      },
+      summary: summarizePetGrowthLogs(state.growthLogs, petId),
+      logs: listPetGrowthLogs(state.growthLogs, petId),
+    });
+  }
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const pathname = url.pathname;
@@ -511,6 +541,14 @@ export function createAppServer({
       }
       if (req.method === 'GET' && pathname === '/api/pets') {
         await handleGetPets(res);
+        return;
+      }
+      if (
+        req.method === 'GET' &&
+        pathname.startsWith('/api/pets/') &&
+        pathname.endsWith('/logs')
+      ) {
+        await handleGetPetLogs(res, pathname);
         return;
       }
       if (req.method === 'POST' && pathname === '/api/pets') {
