@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { resolveStage } from './pet-catalog.js';
+
+export { resolveStage };
 
 export const MAX_LEVEL = 10;
 export const MAX_LEVEL_XP = 325;
@@ -133,16 +136,6 @@ export function computeLevelUpSteps(xpBefore, xpAfter) {
   return steps;
 }
 
-export function resolveStage(species, level) {
-  const eligible = species.stages.filter((stage) => stage.minLevel <= level);
-  if (eligible.length === 0) {
-    throw new Error(`物种 ${species.id} 缺少等级 ${level} 对应的成长阶段配置`);
-  }
-  return eligible.reduce((best, current) =>
-    current.minLevel >= best.minLevel ? current : best,
-  );
-}
-
 export function validatePetNames(rawStudentName, rawPetName) {
   const studentName = typeof rawStudentName === 'string' ? rawStudentName.trim() : '';
   const petName = typeof rawPetName === 'string' ? rawPetName.trim() : '';
@@ -196,14 +189,62 @@ function createValidationError(message) {
   return err;
 }
 
+function collectSelectablePetSet(pets, selectedIds, actionLabel) {
+  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
+    throw createValidationError('请先选择至少一只神兽');
+  }
+  const uniqueSelectedIds = [...new Set(selectedIds)];
+  const petById = new Map(pets.map((pet) => [pet.id, pet]));
+
+  for (const petId of uniqueSelectedIds) {
+    const pet = petById.get(petId);
+    if (!pet) {
+      throw createValidationError(`未找到对应的神兽: ${petId}`);
+    }
+    if (pet.xp >= MAX_LEVEL_XP) {
+      throw createValidationError(`神兽「${pet.petName}」已满级，不能继续${actionLabel}`);
+    }
+  }
+  return new Set(uniqueSelectedIds);
+}
+
+function buildGrowthLogEntry({
+  petId,
+  timestamp,
+  type,
+  tier = null,
+  delta,
+  xpBefore,
+  xpAfter,
+  standardItemId = null,
+  standardItemLabel = null,
+  detail = '',
+  leveledUpSteps = [],
+}) {
+  return {
+    id: `log-${crypto.randomUUID()}`,
+    petId,
+    timestamp,
+    type,
+    tier,
+    delta,
+    appliedDelta: xpAfter - xpBefore,
+    standardItemId,
+    standardItemLabel,
+    detail,
+    xpBefore,
+    xpAfter,
+    levelBefore: computeLevel(xpBefore),
+    levelAfter: computeLevel(xpAfter),
+    leveledUpSteps,
+  };
+}
+
 export function applyBatchAddScore(
   pets,
   selectedIds,
   { tier, standardItemId, detail = '', standardItems = [], now = new Date().toISOString() },
 ) {
-  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
-    throw createValidationError('请先选择至少一只神兽');
-  }
   const tierDef = SCORING_TIER_MAP.get(tier);
   if (!tierDef) {
     throw createValidationError(`不支持的加分档位: ${String(tier)}`);
@@ -214,20 +255,7 @@ export function applyBatchAddScore(
   }
 
   const trimmedDetail = typeof detail === 'string' ? detail.trim() : '';
-  const uniqueSelectedIds = [...new Set(selectedIds)];
-  const petById = new Map(pets.map((pet) => [pet.id, pet]));
-
-  for (const petId of uniqueSelectedIds) {
-    const pet = petById.get(petId);
-    if (!pet) {
-      throw createValidationError(`未找到对应的神兽: ${petId}`);
-    }
-    if (pet.xp >= MAX_LEVEL_XP) {
-      throw createValidationError(`神兽「${pet.petName}」已满级，不能继续加分`);
-    }
-  }
-
-  const selectedSet = new Set(uniqueSelectedIds);
+  const selectedSet = collectSelectablePetSet(pets, selectedIds, '加分');
   const leveledUpByPetId = {};
   const logs = [];
 
@@ -237,30 +265,26 @@ export function applyBatchAddScore(
     }
     const xpBefore = pet.xp;
     const xpAfter = xpBefore + tierDef.delta;
-    const levelBefore = computeLevel(xpBefore);
-    const levelAfter = computeLevel(xpAfter);
     const leveledUpSteps = computeLevelUpSteps(xpBefore, xpAfter);
     const maxedAt =
       xpAfter >= MAX_LEVEL_XP ? (pet.maxedAt ?? now) : (pet.maxedAt ?? null);
 
     leveledUpByPetId[pet.id] = leveledUpSteps;
-    logs.push({
-      id: `log-${crypto.randomUUID()}`,
-      petId: pet.id,
-      timestamp: now,
-      type: 'add',
-      tier: tierDef.key,
-      delta: tierDef.delta,
-      appliedDelta: xpAfter - xpBefore,
-      standardItemId: standardItem.id,
-      standardItemLabel: standardItem.label,
-      detail: trimmedDetail,
-      xpBefore,
-      xpAfter,
-      levelBefore,
-      levelAfter,
-      leveledUpSteps,
-    });
+    logs.push(
+      buildGrowthLogEntry({
+        petId: pet.id,
+        timestamp: now,
+        type: 'add',
+        tier: tierDef.key,
+        delta: tierDef.delta,
+        xpBefore,
+        xpAfter,
+        standardItemId: standardItem.id,
+        standardItemLabel: standardItem.label,
+        detail: trimmedDetail,
+        leveledUpSteps,
+      }),
+    );
 
     return {
       ...pet,
@@ -281,28 +305,12 @@ export function applyBatchDeductScore(
   selectedIds,
   { delta, note = '', now = new Date().toISOString() },
 ) {
-  if (!Array.isArray(selectedIds) || selectedIds.length === 0) {
-    throw createValidationError('请先选择至少一只神兽');
-  }
   if (!DEDUCT_DELTAS.includes(delta)) {
     throw createValidationError(`扣分仅允许 -1、-3 或 -5，收到: ${String(delta)}`);
   }
 
   const trimmedNote = typeof note === 'string' ? note.trim() : '';
-  const uniqueSelectedIds = [...new Set(selectedIds)];
-  const petById = new Map(pets.map((pet) => [pet.id, pet]));
-
-  for (const petId of uniqueSelectedIds) {
-    const pet = petById.get(petId);
-    if (!pet) {
-      throw createValidationError(`未找到对应的神兽: ${petId}`);
-    }
-    if (pet.xp >= MAX_LEVEL_XP) {
-      throw createValidationError(`神兽「${pet.petName}」已满级，不能继续扣分`);
-    }
-  }
-
-  const selectedSet = new Set(uniqueSelectedIds);
+  const selectedSet = collectSelectablePetSet(pets, selectedIds, '扣分');
   const logs = [];
 
   const nextPets = pets.map((pet) => {
@@ -311,26 +319,18 @@ export function applyBatchDeductScore(
     }
     const xpBefore = pet.xp;
     const xpAfter = Math.max(MIN_XP, xpBefore + delta);
-    const levelBefore = computeLevel(xpBefore);
-    const levelAfter = computeLevel(xpAfter);
 
-    logs.push({
-      id: `log-${crypto.randomUUID()}`,
-      petId: pet.id,
-      timestamp: now,
-      type: 'deduct',
-      tier: null,
-      delta,
-      appliedDelta: xpAfter - xpBefore,
-      standardItemId: null,
-      standardItemLabel: null,
-      detail: trimmedNote,
-      xpBefore,
-      xpAfter,
-      levelBefore,
-      levelAfter,
-      leveledUpSteps: [],
-    });
+    logs.push(
+      buildGrowthLogEntry({
+        petId: pet.id,
+        timestamp: now,
+        type: 'deduct',
+        delta,
+        xpBefore,
+        xpAfter,
+        detail: trimmedNote,
+      }),
+    );
 
     return {
       ...pet,

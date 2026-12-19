@@ -268,7 +268,10 @@ function renderPets() {
     logsBtn.dataset.petId = pet.id;
     logsBtn.addEventListener('click', (event) => {
       event.stopPropagation();
-      state.openMenuPetId = null;
+      if (state.openMenuPetId !== null) {
+        state.openMenuPetId = null;
+        renderPets();
+      }
       openGrowthLogsModal(pet);
     });
 
@@ -1204,6 +1207,39 @@ function closeManageStandardsModal() {
   renderAddScoreStandardItems();
 }
 
+async function mutateStandardItems(
+  url,
+  fetchOptions,
+  fallbackError,
+  onSuccess = () => {},
+) {
+  state.manageStandardsSubmitting = true;
+  els.btnManageStandardAdd.disabled = true;
+  els.btnManageStandardsClose.disabled = true;
+  const previousStandardItems = state.standardItems;
+  try {
+    const res = await fetch(url, fetchOptions);
+    const body = await res.json();
+    if (!res.ok) {
+      state.standardItems = previousStandardItems;
+      setManageStandardsError(body.error || fallbackError);
+      return;
+    }
+    syncPayloadState(body);
+    onSuccess(body);
+    setManageStandardsError('');
+    renderAddScoreStandardItems();
+  } catch {
+    state.standardItems = previousStandardItems;
+    setManageStandardsError(`无法连接本地神兽服务，${fallbackError}`);
+  } finally {
+    state.manageStandardsSubmitting = false;
+    els.btnManageStandardAdd.disabled = false;
+    els.btnManageStandardsClose.disabled = false;
+    renderManageStandardsList();
+  }
+}
+
 async function submitRenameStandardItem(item, rawLabel) {
   if (state.manageStandardsSubmitting) return;
   const label = rawLabel.trim();
@@ -1217,36 +1253,18 @@ async function submitRenameStandardItem(item, rawLabel) {
     return;
   }
 
-  state.manageStandardsSubmitting = true;
-  els.btnManageStandardAdd.disabled = true;
-  els.btnManageStandardsClose.disabled = true;
-  const previousStandardItems = state.standardItems;
-  try {
-    const res = await fetch(`/api/standard-items/${encodeURIComponent(item.id)}`, {
+  await mutateStandardItems(
+    `/api/standard-items/${encodeURIComponent(item.id)}`,
+    {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ label }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      state.standardItems = previousStandardItems;
-      setManageStandardsError(body.error || '重命名标准项失败，已恢复原名称。');
-      return;
-    }
-    syncPayloadState(body);
-    state.editingStandardItemId = null;
-    setManageStandardsError('');
-    renderManageStandardsList();
-    renderAddScoreStandardItems();
-  } catch {
-    state.standardItems = previousStandardItems;
-    setManageStandardsError('无法连接本地神兽服务，已恢复原名称。');
-  } finally {
-    state.manageStandardsSubmitting = false;
-    els.btnManageStandardAdd.disabled = false;
-    els.btnManageStandardsClose.disabled = false;
-    renderManageStandardsList();
-  }
+    },
+    '重命名标准项失败，已恢复原名称。',
+    () => {
+      state.editingStandardItemId = null;
+    },
+  );
 }
 
 async function submitDeleteStandardItem(item) {
@@ -1257,37 +1275,17 @@ async function submitDeleteStandardItem(item) {
     return;
   }
 
-  state.manageStandardsSubmitting = true;
-  els.btnManageStandardAdd.disabled = true;
-  els.btnManageStandardsClose.disabled = true;
-  const previousStandardItems = state.standardItems;
-  try {
-    const res = await fetch(`/api/standard-items/${encodeURIComponent(item.id)}`, {
-      method: 'DELETE',
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      state.standardItems = previousStandardItems;
-      setManageStandardsError(body.error || '删除标准项失败，已恢复原列表。');
-      return;
-    }
-    syncPayloadState(body);
-    if (state.addScoreStandardItemId === item.id) {
-      const nextItems = state.standardItems[state.addScoreTier] || [];
-      state.addScoreStandardItemId = nextItems[0]?.id || null;
-    }
-    setManageStandardsError('');
-    renderManageStandardsList();
-    renderAddScoreStandardItems();
-  } catch {
-    state.standardItems = previousStandardItems;
-    setManageStandardsError('无法连接本地神兽服务，已恢复原列表。');
-  } finally {
-    state.manageStandardsSubmitting = false;
-    els.btnManageStandardAdd.disabled = false;
-    els.btnManageStandardsClose.disabled = false;
-    renderManageStandardsList();
-  }
+  await mutateStandardItems(
+    `/api/standard-items/${encodeURIComponent(item.id)}`,
+    { method: 'DELETE' },
+    '删除标准项失败，已恢复原列表。',
+    () => {
+      if (state.addScoreStandardItemId === item.id) {
+        const nextItems = state.standardItems[state.addScoreTier] || [];
+        state.addScoreStandardItemId = nextItems[0]?.id || null;
+      }
+    },
+  );
 }
 
 els.formAddStandard.addEventListener('submit', async (event) => {
@@ -1306,38 +1304,21 @@ els.formAddStandard.addEventListener('submit', async (event) => {
     return;
   }
 
-  state.manageStandardsSubmitting = true;
-  els.btnManageStandardAdd.disabled = true;
-  els.btnManageStandardsClose.disabled = true;
-  const previousStandardItems = state.standardItems;
-  try {
-    const res = await fetch('/api/standard-items', {
+  await mutateStandardItems(
+    '/api/standard-items',
+    {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tier, label }),
-    });
-    const body = await res.json();
-    if (!res.ok) {
-      state.standardItems = previousStandardItems;
-      setManageStandardsError(body.error || '新增标准项失败，已恢复原列表。');
-      return;
-    }
-    syncPayloadState(body);
-    els.manageStandardInput.value = '';
-    if (tier === state.addScoreTier && body.standardItem) {
-      state.addScoreStandardItemId = body.standardItem.id;
-    }
-    setManageStandardsError('');
-    renderAddScoreStandardItems();
-  } catch {
-    state.standardItems = previousStandardItems;
-    setManageStandardsError('无法连接本地神兽服务，已恢复原列表。');
-  } finally {
-    state.manageStandardsSubmitting = false;
-    els.btnManageStandardAdd.disabled = false;
-    els.btnManageStandardsClose.disabled = false;
-    renderManageStandardsList();
-  }
+    },
+    '新增标准项失败，已恢复原列表。',
+    (body) => {
+      els.manageStandardInput.value = '';
+      if (tier === state.addScoreTier && body.standardItem) {
+        state.addScoreStandardItemId = body.standardItem.id;
+      }
+    },
+  );
 });
 
 els.btnManageStandards.addEventListener('click', openManageStandardsModal);

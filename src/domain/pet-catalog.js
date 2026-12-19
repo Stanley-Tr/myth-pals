@@ -33,7 +33,7 @@ export const DEFAULT_SPECIES_LIST = [
   },
 ];
 
-function resolveStageForSpecies(species, level) {
+export function resolveStage(species, level) {
   const eligible = species.stages.filter((stage) => stage.minLevel <= level);
   if (eligible.length === 0) {
     throw new Error(`物种 ${species.id} 缺少等级 ${level} 对应的成长阶段配置`);
@@ -53,7 +53,7 @@ export function createPetCatalog(speciesList = DEFAULT_SPECIES_LIST) {
       subtitle: species.subtitle ?? '',
       stages: sortedStages,
       stageSlots: STAGE_LEVEL_SLOTS.map((level) => {
-        const resolved = resolveStageForSpecies({ id: species.id, stages: sortedStages }, level);
+        const resolved = resolveStage({ id: species.id, stages: sortedStages }, level);
         return {
           level,
           stageNumber: resolved.stageNumber,

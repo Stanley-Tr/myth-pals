@@ -519,12 +519,13 @@ export function createAppServer({
       return;
     }
 
+    const summary = summarizePetGrowthLogs(state.growthLogs, petId);
     sendJson(res, 200, {
       pet: {
         ...enrichPetView(pet, catalog),
-        logSummary: summarizePetGrowthLogs(state.growthLogs, petId),
+        logSummary: summary,
       },
-      summary: summarizePetGrowthLogs(state.growthLogs, petId),
+      summary,
       logs: listPetGrowthLogs(state.growthLogs, petId),
     });
   }
