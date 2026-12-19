@@ -27,11 +27,20 @@ export async function createPet(baseUrl, studentName, petName, speciesId) {
   return (await res.json()).pet;
 }
 
-export async function scorePets(baseUrl, selectedIds, delta, confirmErase = false) {
-  const res = await fetch(`${baseUrl}/api/pets/score`, {
+export async function addScorePets(baseUrl, selectedIds, tier, standardItemId, detail = '') {
+  const res = await fetch(`${baseUrl}/api/pets/score/add`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ selectedIds, delta, confirmErase }),
+    body: JSON.stringify({ selectedIds, tier, standardItemId, detail }),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+export async function deductScorePets(baseUrl, selectedIds, delta, note = '') {
+  const res = await fetch(`${baseUrl}/api/pets/score/deduct`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ selectedIds, delta, note }),
   });
   return { status: res.status, body: await res.json() };
 }

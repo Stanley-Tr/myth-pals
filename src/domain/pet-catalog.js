@@ -1,3 +1,5 @@
+export const STAGE_LEVEL_SLOTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 export const DEFAULT_SPECIES_LIST = [
   {
     id: 'white_tiger',
@@ -31,6 +33,16 @@ export const DEFAULT_SPECIES_LIST = [
   },
 ];
 
+function resolveStageForSpecies(species, level) {
+  const eligible = species.stages.filter((stage) => stage.minLevel <= level);
+  if (eligible.length === 0) {
+    throw new Error(`物种 ${species.id} 缺少等级 ${level} 对应的成长阶段配置`);
+  }
+  return eligible.reduce((best, current) =>
+    current.minLevel >= best.minLevel ? current : best,
+  );
+}
+
 export function createPetCatalog(speciesList = DEFAULT_SPECIES_LIST) {
   const byId = new Map();
   const normalizedList = speciesList.map((species) => {
@@ -40,6 +52,15 @@ export function createPetCatalog(speciesList = DEFAULT_SPECIES_LIST) {
       name: species.name,
       subtitle: species.subtitle ?? '',
       stages: sortedStages,
+      stageSlots: STAGE_LEVEL_SLOTS.map((level) => {
+        const resolved = resolveStageForSpecies({ id: species.id, stages: sortedStages }, level);
+        return {
+          level,
+          stageNumber: resolved.stageNumber,
+          label: resolved.label,
+          assetFile: resolved.assetFile,
+        };
+      }),
     };
     byId.set(entry.id, entry);
     return entry;
@@ -58,6 +79,9 @@ export function createPetCatalog(speciesList = DEFAULT_SPECIES_LIST) {
         throw new Error(`未知神兽物种: ${speciesId}`);
       }
       return found;
+    },
+    getStageSlots(speciesId) {
+      return this.getSpecies(speciesId).stageSlots;
     },
   };
 }

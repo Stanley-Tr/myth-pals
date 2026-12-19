@@ -4,62 +4,44 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { createPet, scorePets, startTestServer } from './helpers.js';
+import { addScorePets, createPet, deductScorePets, startTestServer } from './helpers.js';
 
-test('T15–T18: zero-XP batch erase confirmation flow and atomic removal', async () => {
+test('V0.2-A -1 floor protection: deducting at 0 or -1 clamps at -1 without deleting pets and persists across restart', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t3-'));
   let srv = await startTestServer(tmpDir);
 
   try {
     const petA = await createPet(srv.baseUrl, '林小星', '雪团', 'white_tiger'); // 0 XP
     const petB = await createPet(srv.baseUrl, '周小暖', '桃桃', 'nine_tailed_fox'); // will be 8 XP
-    const petC = await createPet(srv.baseUrl, '陈小辰', '金宝', 'golden_dragon'); // 0 XP
-    const petD = await createPet(srv.baseUrl, '赵小乐', '小虎', 'white_tiger'); // 0 XP (unselected)
 
-    // Bring B to 8 XP
-    for (let i = 0; i < 8; i += 1) {
-      await scorePets(srv.baseUrl, [petB.id], 1);
-    }
+    const initBody = await (await fetch(`${srv.baseUrl}/api/pets`)).json();
+    await addScorePets(srv.baseUrl, [petB.id], 'breakthrough', initBody.standardItems.breakthrough[0].id);
 
-    // T15 & T17: Selecting A (0 XP) and B (8 XP), deducting 1 without confirmErase -> needs_confirm, nothing mutated
-    const pendingRes = await scorePets(srv.baseUrl, [petA.id, petB.id], -1, false);
-    assert.equal(pendingRes.status, 200);
-    assert.equal(pendingRes.body.status, 'needs_confirm');
-    assert.equal(pendingRes.body.zeroEraseTargets.length, 1);
-    assert.equal(pendingRes.body.zeroEraseTargets[0].id, petA.id);
-    assert.equal(pendingRes.body.pets[0].xp, 0);
-    assert.equal(pendingRes.body.pets[1].xp, 8);
+    // Deduct -3 from both A (0 -> -1) and B (8 -> 5); neither is deleted
+    const r1 = await deductScorePets(srv.baseUrl, [petA.id, petB.id], -3, '未按时整理');
+    assert.equal(r1.status, 200);
+    assert.equal(r1.body.pets.length, 2);
+    assert.equal(r1.body.pets[0].xp, -1);
+    assert.equal(r1.body.pets[0].level, 0);
+    assert.equal(r1.body.pets[0].progress, null);
+    assert.equal(r1.body.pets[0].nextLevelSpan, 10);
+    assert.equal(r1.body.pets[0].badges, 0);
+    assert.equal(r1.body.pets[1].xp, 5);
 
-    // T18: Confirming erase removes A and C (multiple 0-XP targets), deducts 1 from B (8 -> 7), leaves D untouched
-    const confirmRes = await scorePets(
-      srv.baseUrl,
-      [petA.id, petB.id, petC.id],
-      -1,
-      true,
-    );
-    assert.equal(confirmRes.status, 200);
-    assert.equal(confirmRes.body.status, 'applied');
-    assert.deepEqual(confirmRes.body.removedIds.sort(), [petA.id, petC.id].sort());
-    assert.equal(confirmRes.body.pets.length, 2);
-    assert.equal(confirmRes.body.pets[0].id, petB.id);
-    assert.equal(confirmRes.body.pets[0].xp, 7);
-    assert.equal(confirmRes.body.pets[1].id, petD.id);
-    assert.equal(confirmRes.body.pets[1].xp, 0);
-
-    // T16: Restart server and verify erased pets do not reappear
+    // Restart server and verify -1 XP pet persists cleanly
     await srv.close();
     srv = await startTestServer(tmpDir);
     const afterRestart = await (await fetch(`${srv.baseUrl}/api/pets`)).json();
     assert.equal(afterRestart.pets.length, 2);
-    assert.equal(afterRestart.pets[0].id, petB.id);
-    assert.equal(afterRestart.pets[0].xp, 7);
+    assert.equal(afterRestart.pets[0].xp, -1);
+    assert.equal(afterRestart.pets[1].xp, 5);
   } finally {
     await srv.close();
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
 
-test('T19 & T20: rename pet updates only names, validates blanks, preserves XP/species/order', async () => {
+test('T19 & T20: rename pet updates only names, validates blanks, preserves XP/species/order/logs', async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-t3-rename-'));
   const srv = await startTestServer(tmpDir);
 
@@ -67,10 +49,12 @@ test('T19 & T20: rename pet updates only names, validates blanks, preserves XP/s
     const pet1 = await createPet(srv.baseUrl, '林小星', '雪团', 'white_tiger');
     const pet2 = await createPet(srv.baseUrl, '周小暖', '桃桃', 'nine_tailed_fox');
 
-    // Give pet1 12 XP (level 1, 5 badges, stage 2)
-    for (let i = 0; i < 12; i += 1) {
-      await scorePets(srv.baseUrl, [pet1.id], 1);
-    }
+    const initBody = await (await fetch(`${srv.baseUrl}/api/pets`)).json();
+    const challengeId = initBody.standardItems.challenge[0].id;
+    const breakthroughId = initBody.standardItems.breakthrough[0].id;
+    // Give pet1 13 XP (level 1, progress 3/15, 5 badges, stage 2)
+    await addScorePets(srv.baseUrl, [pet1.id], 'breakthrough', breakthroughId);
+    await addScorePets(srv.baseUrl, [pet1.id], 'challenge', challengeId);
 
     // Blank validation on rename
     const badRename = await fetch(`${srv.baseUrl}/api/pets/${pet1.id}`, {
@@ -92,12 +76,17 @@ test('T19 & T20: rename pet updates only names, validates blanks, preserves XP/s
     const okBody = await okRename.json();
     assert.equal(okBody.pet.studentName, '林大星');
     assert.equal(okBody.pet.petName, '白风');
-    assert.equal(okBody.pet.xp, 12);
+    assert.equal(okBody.pet.xp, 13);
     assert.equal(okBody.pet.level, 1);
+    assert.equal(okBody.pet.progress, 3);
+    assert.equal(okBody.pet.nextLevelSpan, 15);
     assert.equal(okBody.pet.badges, 5);
     assert.equal(okBody.pet.speciesId, 'white_tiger');
     assert.equal(okBody.pets[0].id, pet1.id);
     assert.equal(okBody.pets[1].id, pet2.id);
+
+    const rawJson = JSON.parse(await fs.readFile(path.join(tmpDir, 'pets.json'), 'utf8'));
+    assert.equal(rawJson.growthLogs.length, 2);
   } finally {
     await srv.close();
     await fs.rm(tmpDir, { recursive: true, force: true });

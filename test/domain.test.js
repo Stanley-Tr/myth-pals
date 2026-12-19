@@ -3,44 +3,235 @@ import assert from 'node:assert/strict';
 
 import {
   DEFAULT_SPECIES_LIST,
+  STAGE_LEVEL_SLOTS,
   createPetCatalog,
 } from '../src/domain/pet-catalog.js';
 import {
-  computeLevel,
-  computeProgress,
+  BADGES_PER_LEVEL_P0,
+  DEDUCT_DELTAS,
+  MAX_LEVEL,
+  MAX_LEVEL_XP,
+  MIN_XP,
+  SCORING_TIERS,
+  applyBatchAddScore,
+  applyBatchDeductScore,
   computeBadgesP0,
-  resolveStage,
-  validatePetNames,
+  computeLevel,
+  computeLevelUpSteps,
+  computeProgress,
+  createDefaultStandardItems,
   enrichPetView,
+  nextLevelSpanForLevel,
+  resolveStage,
+  thresholdForLevel,
+  validatePetNames,
 } from '../src/domain/scoring.js';
 
-test('Domain/Scoring derives level, progress, badges, and stage from XP', () => {
-  const catalog = createPetCatalog(DEFAULT_SPECIES_LIST);
-  const dragon = catalog.getSpecies('golden_dragon');
+test('Domain/Scoring thresholdForLevel and nextLevelSpan follow T(L) = 5L(L+3)/2 for 0..10', () => {
+  assert.equal(MAX_LEVEL, 10);
+  assert.equal(MAX_LEVEL_XP, 325);
+  assert.equal(MIN_XP, -1);
+  assert.equal(BADGES_PER_LEVEL_P0, 5);
 
-  const cases = [
-    { xp: 0, level: 0, progress: 0, badges: 0, stageIndex: 1, asset: 'dragon_01.png' },
-    { xp: 9, level: 0, progress: 9, badges: 0, stageIndex: 1, asset: 'dragon_01.png' },
-    { xp: 10, level: 1, progress: 0, badges: 5, stageIndex: 2, asset: 'dragon_02.png' },
-    { xp: 19, level: 1, progress: 9, badges: 5, stageIndex: 2, asset: 'dragon_02.png' },
-    { xp: 20, level: 2, progress: 0, badges: 10, stageIndex: 3, asset: 'dragon_03.png' },
-    { xp: 22, level: 2, progress: 2, badges: 10, stageIndex: 3, asset: 'dragon_03.png' },
-    { xp: 30, level: 3, progress: 0, badges: 15, stageIndex: 3, asset: 'dragon_03.png' },
-    { xp: 32, level: 3, progress: 2, badges: 15, stageIndex: 3, asset: 'dragon_03.png' },
+  const expectedThresholds = [0, 10, 25, 45, 70, 100, 135, 175, 220, 270, 325];
+  for (let level = 0; level <= 10; level += 1) {
+    assert.equal(thresholdForLevel(level), expectedThresholds[level], `T(${level})`);
+  }
+
+  for (let level = 0; level < 10; level += 1) {
+    assert.equal(nextLevelSpanForLevel(level), 10 + 5 * level, `span(${level})`);
+  }
+  assert.equal(nextLevelSpanForLevel(10), null);
+});
+
+test('Domain/Scoring covers all 7 rule-doc check cases, -1 floor, and maxed state', () => {
+  // 7 official check cases from docs/rules/family-scoring-and-leveling.md Section 4
+  const docCases = [
+    { before: 0, add: 1, after: 1, level: 0, progress: 1, span: 10, isMax: false, steps: [] },
+    { before: 0, add: 8, after: 8, level: 0, progress: 8, span: 10, isMax: false, steps: [] },
+    { before: 8, add: 5, after: 13, level: 1, progress: 3, span: 15, isMax: false, steps: [1] },
+    { before: 22, add: 3, after: 25, level: 2, progress: 0, span: 20, isMax: false, steps: [2] },
+    { before: 323, add: 1, after: 324, level: 9, progress: 54, span: 55, isMax: false, steps: [] },
+    { before: 324, add: 1, after: 325, level: 10, progress: null, span: null, isMax: true, steps: [10] },
+    { before: 320, add: 8, after: 328, level: 10, progress: null, span: null, isMax: true, steps: [10] },
   ];
 
-  for (const c of cases) {
-    const level = computeLevel(c.xp);
-    const progress = computeProgress(c.xp);
-    const badges = computeBadgesP0(c.xp);
-    const stage = resolveStage(dragon, level);
-
-    assert.equal(level, c.level, `level for xp=${c.xp}`);
-    assert.equal(progress, c.progress, `progress for xp=${c.xp}`);
-    assert.equal(badges, c.badges, `badges for xp=${c.xp}`);
-    assert.equal(stage.stageNumber, c.stageIndex, `stageNumber for xp=${c.xp}`);
-    assert.equal(stage.assetFile, c.asset, `asset for xp=${c.xp}`);
+  for (const c of docCases) {
+    const after = c.before + c.add;
+    assert.equal(after, c.after);
+    assert.equal(computeLevel(after), c.level, `level(${after})`);
+    assert.equal(computeProgress(after), c.progress, `progress(${after})`);
+    assert.equal(computeBadgesP0(after), c.level * 5, `badges(${after})`);
+    assert.deepEqual(
+      computeLevelUpSteps(c.before, after),
+      c.steps,
+      `steps(${c.before}->${after})`,
+    );
   }
+
+  // -1 floor state
+  assert.equal(computeLevel(-1), 0);
+  assert.equal(computeProgress(-1), null);
+  assert.equal(computeBadgesP0(-1), 0);
+
+  // Multi-level jump helper
+  assert.deepEqual(computeLevelUpSteps(0, 26), [1, 2]);
+  assert.deepEqual(computeLevelUpSteps(9, 70), [1, 2, 3, 4]);
+  assert.throws(() => computeLevel(-2), RangeError);
+});
+
+test('Domain/Scoring exports 4 tiers, default standard items, and batch add/deduct state machines', () => {
+  assert.deepEqual(
+    SCORING_TIERS.map((t) => [t.key, t.delta]),
+    [
+      ['achieve', 1],
+      ['initiative', 3],
+      ['challenge', 5],
+      ['breakthrough', 8],
+    ],
+  );
+  assert.deepEqual(DEDUCT_DELTAS, [-1, -3, -5]);
+
+  const defaults = createDefaultStandardItems('2026-12-19T00:00:00.000Z');
+  for (const tier of SCORING_TIERS) {
+    const items = defaults.filter((item) => item.tier === tier.key);
+    assert.equal(items.length >= 3, true, `${tier.key} should have >= 3 default items`);
+  }
+
+  const achieveItem = defaults.find((i) => i.tier === 'achieve');
+  const challengeItem = defaults.find((i) => i.tier === 'challenge');
+  const pet0 = {
+    id: 'pet-1',
+    studentName: '林小星',
+    petName: '雪团',
+    speciesId: 'white_tiger',
+    xp: 8,
+    createdAt: '2026-12-19T00:00:00.000Z',
+    maxedAt: null,
+  };
+
+  // Add +5 (8 -> 13, crosses level 1)
+  const addOutcome = applyBatchAddScore(
+    [pet0],
+    [pet0.id],
+    {
+      tier: 'challenge',
+      standardItemId: challengeItem.id,
+      detail: '用小盒子先分类再收好',
+      standardItems: defaults,
+      now: '2026-12-19T01:00:00.000Z',
+    },
+  );
+  assert.equal(addOutcome.nextPets[0].xp, 13);
+  assert.equal(addOutcome.nextPets[0].maxedAt, null);
+  assert.deepEqual(addOutcome.leveledUpByPetId[pet0.id], [1]);
+  assert.equal(addOutcome.logs.length, 1);
+  assert.equal(addOutcome.logs[0].type, 'add');
+  assert.equal(addOutcome.logs[0].tier, 'challenge');
+  assert.equal(addOutcome.logs[0].delta, 5);
+  assert.equal(addOutcome.logs[0].appliedDelta, 5);
+  assert.equal(addOutcome.logs[0].standardItemId, challengeItem.id);
+  assert.equal(addOutcome.logs[0].standardItemLabel, challengeItem.label);
+  assert.equal(addOutcome.logs[0].detail, '用小盒子先分类再收好');
+  assert.equal(addOutcome.logs[0].xpBefore, 8);
+  assert.equal(addOutcome.logs[0].xpAfter, 13);
+  assert.equal(addOutcome.logs[0].levelBefore, 0);
+  assert.equal(addOutcome.logs[0].levelAfter, 1);
+  assert.deepEqual(addOutcome.logs[0].leveledUpSteps, [1]);
+
+  // Reject mismatched standardItemId for tier
+  assert.throws(
+    () =>
+      applyBatchAddScore([pet0], [pet0.id], {
+        tier: 'challenge',
+        standardItemId: achieveItem.id,
+        standardItems: defaults,
+      }),
+    /标准项/,
+  );
+
+  // Max out 320 + 8 -> 328 sets maxedAt, and subsequent add/deduct throws
+  const nearMaxPet = { ...pet0, xp: 320 };
+  const breakthroughItem = defaults.find((i) => i.tier === 'breakthrough');
+  const maxOutcome = applyBatchAddScore([nearMaxPet], [nearMaxPet.id], {
+    tier: 'breakthrough',
+    standardItemId: breakthroughItem.id,
+    standardItems: defaults,
+    now: '2026-12-19T02:00:00.000Z',
+  });
+  assert.equal(maxOutcome.nextPets[0].xp, 328);
+  assert.equal(maxOutcome.nextPets[0].maxedAt, '2026-12-19T02:00:00.000Z');
+  assert.deepEqual(maxOutcome.leveledUpByPetId[nearMaxPet.id], [10]);
+
+  assert.throws(
+    () =>
+      applyBatchAddScore(maxOutcome.nextPets, [nearMaxPet.id], {
+        tier: 'achieve',
+        standardItemId: achieveItem.id,
+        standardItems: defaults,
+      }),
+    /满级/,
+  );
+  assert.throws(
+    () =>
+      applyBatchDeductScore(maxOutcome.nextPets, [nearMaxPet.id], {
+        delta: -1,
+      }),
+    /满级/,
+  );
+
+  // Deduct with -1 floor clamp (0 + -5 -> -1, appliedDelta = -1, pet preserved)
+  const zeroPet = { ...pet0, xp: 0 };
+  const deductOutcome = applyBatchDeductScore([zeroPet], [zeroPet.id], {
+    delta: -5,
+    note: '晚睡未按约定休息',
+    now: '2026-12-19T03:00:00.000Z',
+  });
+  assert.equal(deductOutcome.nextPets.length, 1);
+  assert.equal(deductOutcome.nextPets[0].xp, -1);
+  assert.equal(deductOutcome.logs[0].type, 'deduct');
+  assert.equal(deductOutcome.logs[0].tier, null);
+  assert.equal(deductOutcome.logs[0].delta, -5);
+  assert.equal(deductOutcome.logs[0].appliedDelta, -1);
+  assert.equal(deductOutcome.logs[0].standardItemId, null);
+  assert.equal(deductOutcome.logs[0].standardItemLabel, null);
+  assert.equal(deductOutcome.logs[0].detail, '晚睡未按约定休息');
+  assert.equal(deductOutcome.logs[0].xpBefore, 0);
+  assert.equal(deductOutcome.logs[0].xpAfter, -1);
+});
+
+test('PetCatalog explicitly supports 0..10 stage slots and falls back to stage 3 until extended', () => {
+  assert.deepEqual(STAGE_LEVEL_SLOTS, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+
+  const catalog = createPetCatalog(DEFAULT_SPECIES_LIST);
+  const slots = catalog.getStageSlots('golden_dragon');
+  assert.equal(slots.length, 11);
+  assert.equal(slots[0].assetFile, 'dragon_01.png');
+  assert.equal(slots[1].assetFile, 'dragon_02.png');
+  for (let level = 2; level <= 10; level += 1) {
+    assert.equal(slots[level].level, level);
+    assert.equal(slots[level].stageNumber, 3);
+    assert.equal(slots[level].assetFile, 'dragon_03.png');
+  }
+
+  // Injecting minLevel: 3..10 stage automatically resolves without business code changes
+  const extended = DEFAULT_SPECIES_LIST.map((sp) =>
+    sp.id !== 'golden_dragon'
+      ? sp
+      : {
+          ...sp,
+          stages: [
+            ...sp.stages,
+            { stageNumber: 4, minLevel: 3, label: '少年金龙', assetFile: 'dragon_04.png' },
+            { stageNumber: 11, minLevel: 10, label: '满级神龙', assetFile: 'dragon_11.png' },
+          ],
+        },
+  );
+  const extCatalog = createPetCatalog(extended);
+  const dragon = extCatalog.getSpecies('golden_dragon');
+  assert.equal(resolveStage(dragon, 3).assetFile, 'dragon_04.png');
+  assert.equal(resolveStage(dragon, 9).assetFile, 'dragon_04.png');
+  assert.equal(resolveStage(dragon, 10).assetFile, 'dragon_11.png');
 });
 
 test('Domain/Scoring validates and trims studentName and petName (T04)', () => {
@@ -60,31 +251,66 @@ test('Domain/Scoring validates and trims studentName and petName (T04)', () => {
   assert.equal(Boolean(bothEmpty.errors.petName), true);
 });
 
-test('enrichPetView builds complete view model with stage asset URL', () => {
+test('enrichPetView builds complete V0.2 view model for -1, mid-level, and maxed states', () => {
   const catalog = createPetCatalog();
-  const view = enrichPetView(
+
+  const negView = enrichPetView(
     {
-      id: 'pet-1',
+      id: 'pet-neg',
       studentName: '星辰',
       petName: '小白',
       speciesId: 'white_tiger',
-      xp: 0,
+      xp: -1,
+      createdAt: '2026-12-19T00:00:00.000Z',
+      maxedAt: null,
     },
     catalog,
   );
+  assert.equal(negView.level, 0);
+  assert.equal(negView.progress, null);
+  assert.equal(negView.nextLevelSpan, 10);
+  assert.equal(negView.isMaxLevel, false);
+  assert.equal(negView.badges, 0);
+  assert.equal(negView.stageNumber, 1);
+  assert.equal(negView.stageAsset, '/assets/pets/tiger_01.png');
 
-  assert.deepEqual(view, {
-    id: 'pet-1',
-    studentName: '星辰',
-    petName: '小白',
-    speciesId: 'white_tiger',
-    speciesName: '白虎',
-    xp: 0,
-    level: 0,
-    progress: 0,
-    xpPerLevel: 10,
-    badges: 0,
-    stageNumber: 1,
-    stageAsset: '/assets/pets/tiger_01.png',
-  });
+  const midView = enrichPetView(
+    {
+      id: 'pet-mid',
+      studentName: '星辰',
+      petName: '小白',
+      speciesId: 'white_tiger',
+      xp: 13,
+      createdAt: '2026-12-19T00:00:00.000Z',
+      maxedAt: null,
+    },
+    catalog,
+  );
+  assert.equal(midView.level, 1);
+  assert.equal(midView.progress, 3);
+  assert.equal(midView.nextLevelSpan, 15);
+  assert.equal(midView.isMaxLevel, false);
+  assert.equal(midView.badges, 5);
+  assert.equal(midView.stageNumber, 2);
+  assert.equal(midView.stageAsset, '/assets/pets/tiger_02.png');
+
+  const maxView = enrichPetView(
+    {
+      id: 'pet-max',
+      studentName: '星辰',
+      petName: '小白',
+      speciesId: 'white_tiger',
+      xp: 328,
+      createdAt: '2026-12-19T00:00:00.000Z',
+      maxedAt: '2026-12-19T02:00:00.000Z',
+    },
+    catalog,
+  );
+  assert.equal(maxView.level, 10);
+  assert.equal(maxView.progress, null);
+  assert.equal(maxView.nextLevelSpan, null);
+  assert.equal(maxView.isMaxLevel, true);
+  assert.equal(maxView.badges, 50);
+  assert.equal(maxView.stageNumber, 3);
+  assert.equal(maxView.stageAsset, '/assets/pets/tiger_03.png');
 });

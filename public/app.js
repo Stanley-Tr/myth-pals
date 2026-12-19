@@ -1,6 +1,8 @@
 const state = {
   pets: [],
   species: [],
+  tiers: [],
+  standardItems: {},
   selectedIds: new Set(),
   selectedSpeciesId: 'white_tiger',
   bannerError: null,
@@ -9,9 +11,6 @@ const state = {
   renamingPetId: null,
   addSubmitting: false,
   renameSubmitting: false,
-  eraseModalOpen: false,
-  eraseSubmitting: false,
-  pendingEraseSelectedIds: null,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -45,10 +44,6 @@ const els = {
   renamePetError: document.getElementById('rename-pet-error'),
   btnRenameCancel: document.getElementById('btn-rename-cancel'),
   btnRenameSubmit: document.getElementById('btn-rename-submit'),
-  modalErase: document.getElementById('modal-erase'),
-  eraseTargetList: document.getElementById('erase-target-list'),
-  btnEraseCancel: document.getElementById('btn-erase-cancel'),
-  btnEraseConfirm: document.getElementById('btn-erase-confirm'),
 };
 
 const addFormFields = {
@@ -65,14 +60,46 @@ const renameFormFields = {
   petError: els.renamePetError,
 };
 
+function syncPayloadState(body) {
+  state.pets = body.pets || [];
+  if (Array.isArray(body.species)) state.species = body.species;
+  if (Array.isArray(body.tiers)) state.tiers = body.tiers;
+  if (body.standardItems) state.standardItems = body.standardItems;
+
+  const selectableIds = new Set(
+    state.pets.filter((pet) => !pet.isMaxLevel).map((pet) => pet.id),
+  );
+  for (const id of [...state.selectedIds]) {
+    if (!selectableIds.has(id)) {
+      state.selectedIds.delete(id);
+    }
+  }
+}
+
+function getSelectablePets() {
+  return state.pets.filter((pet) => !pet.isMaxLevel);
+}
+
+function formatXpDisplay(pet) {
+  if (pet.isMaxLevel) {
+    return `经验 ${pet.xp} · 已满级`;
+  }
+  if (pet.xp < 0) {
+    return `经验 ${pet.xp}`;
+  }
+  return `经验 ${pet.xp} (${pet.progress}/${pet.nextLevelSpan})`;
+}
+
 function renderToolbar() {
+  const selectablePets = getSelectablePets();
   const count = state.selectedIds.size;
   els.selectionCount.textContent = `已选择 ${count} 只`;
   els.selectionCount.classList.toggle('is-active', count > 0);
   els.btnAddXp.disabled = count === 0;
   els.btnSubXp.disabled = count === 0;
   els.btnClearSelection.disabled = count === 0;
-  els.btnSelectAll.disabled = state.pets.length === 0 || count === state.pets.length;
+  els.btnSelectAll.disabled =
+    selectablePets.length === 0 || count === selectablePets.length;
 }
 
 function renderBanner() {
@@ -107,12 +134,12 @@ function renderPets() {
 
   els.petGrid.innerHTML = '';
   for (const pet of state.pets) {
-    const isSelected = state.selectedIds.has(pet.id);
+    const isSelected = !pet.isMaxLevel && state.selectedIds.has(pet.id);
     const card = document.createElement('article');
-    card.className = `pet-card${isSelected ? ' is-selected' : ''}`;
+    card.className = `pet-card${isSelected ? ' is-selected' : ''}${pet.isMaxLevel ? ' is-maxed' : ''}`;
     card.dataset.petId = pet.id;
 
-    // Header: top-left studentName, top-center circle checkbox, top-right 3-line stats
+    // Header: top-left studentName, top-center circle checkbox (or maxed badge), top-right 3-line stats
     const header = document.createElement('div');
     header.className = 'card-header';
 
@@ -121,36 +148,44 @@ function renderPets() {
     studentEl.textContent = pet.studentName;
     studentEl.title = pet.studentName;
 
-    const selectBtn = document.createElement('button');
-    selectBtn.type = 'button';
-    selectBtn.className = 'select-toggle';
-    selectBtn.setAttribute('aria-label', `选择 ${pet.studentName} 的 ${pet.petName}`);
-    selectBtn.setAttribute('aria-pressed', String(isSelected));
-    const circle = document.createElement('span');
-    circle.className = 'select-circle';
-    circle.textContent = '✓';
-    selectBtn.appendChild(circle);
-    selectBtn.addEventListener('click', () => {
-      if (state.selectedIds.has(pet.id)) {
-        state.selectedIds.delete(pet.id);
-      } else {
-        state.selectedIds.add(pet.id);
-      }
-      renderPets();
-    });
+    let centerEl;
+    if (pet.isMaxLevel) {
+      centerEl = document.createElement('span');
+      centerEl.className = 'maxed-badge';
+      centerEl.textContent = '已满级';
+    } else {
+      const selectBtn = document.createElement('button');
+      selectBtn.type = 'button';
+      selectBtn.className = 'select-toggle';
+      selectBtn.setAttribute('aria-label', `选择 ${pet.studentName} 的 ${pet.petName}`);
+      selectBtn.setAttribute('aria-pressed', String(isSelected));
+      const circle = document.createElement('span');
+      circle.className = 'select-circle';
+      circle.textContent = '✓';
+      selectBtn.appendChild(circle);
+      selectBtn.addEventListener('click', () => {
+        if (state.selectedIds.has(pet.id)) {
+          state.selectedIds.delete(pet.id);
+        } else {
+          state.selectedIds.add(pet.id);
+        }
+        renderPets();
+      });
+      centerEl = selectBtn;
+    }
 
     const stats = document.createElement('div');
     stats.className = 'stats-box';
     const xpLine = document.createElement('div');
     xpLine.className = 'stats-xp';
-    xpLine.textContent = `经验 ${pet.xp} (${pet.progress}/${pet.xpPerLevel})`;
+    xpLine.textContent = formatXpDisplay(pet);
     const levelLine = document.createElement('div');
     levelLine.textContent = `等级 ${pet.level}`;
     const badgeLine = document.createElement('div');
     badgeLine.textContent = `徽章 ${pet.badges}`;
     stats.append(xpLine, levelLine, badgeLine);
 
-    header.append(studentEl, selectBtn, stats);
+    header.append(studentEl, centerEl, stats);
 
     // Center: large transparent PNG (clicking image never toggles selection or scores)
     const visual = document.createElement('div');
@@ -291,8 +326,7 @@ async function loadInitialState() {
       return;
     }
     state.corruptDataMode = false;
-    state.pets = body.pets || [];
-    state.species = body.species || [];
+    syncPayloadState(body);
     state.bannerError = null;
     renderPets();
   } catch {
@@ -315,8 +349,6 @@ document.addEventListener('keydown', (event) => {
     closeAddModal();
   } else if (!els.modalRename.hidden && !state.renameSubmitting) {
     closeRenameModal();
-  } else if (!els.modalErase.hidden && !state.eraseSubmitting) {
-    closeEraseModal();
   }
 });
 
@@ -381,7 +413,7 @@ els.formRenamePet.addEventListener('submit', async (event) => {
       }
       return;
     }
-    state.pets = body.pets || [];
+    syncPayloadState(body);
     state.bannerError = null;
     closeRenameModal();
     renderPets();
@@ -395,45 +427,6 @@ els.formRenamePet.addEventListener('submit', async (event) => {
     els.btnRenameSubmit.disabled = false;
     els.btnRenameCancel.disabled = false;
   }
-});
-
-function openEraseModal(targets, selectedIds) {
-  state.eraseModalOpen = true;
-  state.eraseSubmitting = false;
-  state.pendingEraseSelectedIds = [...selectedIds];
-  els.btnEraseConfirm.disabled = false;
-  els.btnEraseCancel.disabled = false;
-  els.eraseTargetList.innerHTML = '';
-  for (const pet of targets) {
-    const li = document.createElement('li');
-    li.textContent = `「${pet.studentName}」的「${pet.petName}」`;
-    els.eraseTargetList.appendChild(li);
-  }
-  els.modalErase.hidden = false;
-  els.btnEraseCancel.focus();
-}
-
-function closeEraseModal() {
-  state.eraseModalOpen = false;
-  state.eraseSubmitting = false;
-  state.pendingEraseSelectedIds = null;
-  els.modalErase.hidden = true;
-}
-
-els.btnEraseCancel.addEventListener('click', () => {
-  if (!state.eraseSubmitting) {
-    closeEraseModal();
-  }
-});
-
-els.btnEraseConfirm.addEventListener('click', async () => {
-  if (state.eraseSubmitting) return;
-  const targetIds = state.pendingEraseSelectedIds ? [...state.pendingEraseSelectedIds] : [];
-  state.eraseSubmitting = true;
-  els.btnEraseConfirm.disabled = true;
-  els.btnEraseCancel.disabled = true;
-  await enqueueScore(-1, { confirmErase: true, selectedIdsOverride: targetIds });
-  closeEraseModal();
 });
 
 els.formAddPet.addEventListener('submit', async (event) => {
@@ -474,7 +467,7 @@ els.formAddPet.addEventListener('submit', async (event) => {
       }
       return;
     }
-    state.pets = body.pets;
+    syncPayloadState(body);
     state.bannerError = null;
     closeAddModal();
     renderPets();
@@ -490,23 +483,19 @@ els.formAddPet.addEventListener('submit', async (event) => {
   }
 });
 
-function enqueueScore(delta, { confirmErase = false, selectedIdsOverride = null } = {}) {
-  const selectedIds = selectedIdsOverride ? [...selectedIdsOverride] : [...state.selectedIds];
+function enqueueQuickScore(endpoint, payload) {
+  const selectedIds = [...state.selectedIds];
   if (selectedIds.length === 0) return Promise.resolve();
 
   const run = async () => {
-    if (!confirmErase && state.eraseModalOpen) {
-      return;
-    }
-
     const previousPets = state.pets;
     const prevStages = new Map(previousPets.map((p) => [p.id, p.stageNumber]));
 
     try {
-      const res = await fetch('/api/pets/score', {
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ selectedIds, delta, confirmErase }),
+        body: JSON.stringify({ ...payload, selectedIds }),
       });
       const body = await res.json();
       if (!res.ok) {
@@ -516,22 +505,13 @@ function enqueueScore(delta, { confirmErase = false, selectedIdsOverride = null 
         return;
       }
 
-      if (body.status === 'needs_confirm') {
-        openEraseModal(body.zeroEraseTargets || [], selectedIds);
-        return;
-      }
-
-      for (const removedId of body.removedIds || []) {
-        state.selectedIds.delete(removedId);
-      }
-
       state.stageUpIds = new Set(
         (body.pets || [])
           .filter((p) => (prevStages.get(p.id) ?? p.stageNumber) < p.stageNumber)
           .map((p) => p.id),
       );
 
-      state.pets = body.pets || [];
+      syncPayloadState(body);
       state.bannerError = null;
       renderPets();
     } catch {
@@ -546,7 +526,7 @@ function enqueueScore(delta, { confirmErase = false, selectedIdsOverride = null 
 }
 
 els.btnSelectAll.addEventListener('click', () => {
-  state.selectedIds = new Set(state.pets.map((p) => p.id));
+  state.selectedIds = new Set(getSelectablePets().map((p) => p.id));
   renderPets();
 });
 
@@ -556,13 +536,20 @@ els.btnClearSelection.addEventListener('click', () => {
 });
 
 els.btnAddXp.addEventListener('click', () => {
-  if (state.eraseModalOpen) return;
-  enqueueScore(1);
+  const firstAchieveItem = state.standardItems.achieve?.[0];
+  if (!firstAchieveItem) return;
+  enqueueQuickScore('/api/pets/score/add', {
+    tier: 'achieve',
+    standardItemId: firstAchieveItem.id,
+    detail: '',
+  });
 });
 
 els.btnSubXp.addEventListener('click', () => {
-  if (state.eraseModalOpen) return;
-  enqueueScore(-1);
+  enqueueQuickScore('/api/pets/score/deduct', {
+    delta: -1,
+    note: '',
+  });
 });
 
 loadInitialState();

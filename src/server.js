@@ -5,7 +5,13 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 import { createPetCatalog } from './domain/pet-catalog.js';
-import { applyBatchScore, enrichPetView, validatePetNames } from './domain/scoring.js';
+import {
+  SCORING_TIERS,
+  applyBatchAddScore,
+  applyBatchDeductScore,
+  enrichPetView,
+  validatePetNames,
+} from './domain/scoring.js';
 import {
   CorruptDataError,
   SCHEMA_VERSION,
@@ -116,6 +122,19 @@ function handleRequestError(res, err) {
   });
 }
 
+function groupStandardItemsByTier(standardItems) {
+  const grouped = {};
+  for (const tier of SCORING_TIERS) {
+    grouped[tier.key] = [];
+  }
+  for (const item of standardItems) {
+    if (grouped[item.tier]) {
+      grouped[item.tier].push(item);
+    }
+  }
+  return grouped;
+}
+
 export function createAppServer({
   dataDir = path.join(PROJECT_ROOT, 'data'),
   catalog = createPetCatalog(),
@@ -135,22 +154,30 @@ export function createAppServer({
     return pets.map((pet) => enrichPetView(pet, catalog));
   }
 
-  async function savePets(pets) {
-    const nextState = {
-      schemaVersion: SCHEMA_VERSION,
-      pets,
+  function buildAppPayload(state) {
+    return {
+      schemaVersion: state.schemaVersion,
+      pets: toPetViews(state.pets),
+      species: catalog.listSpecies(),
+      tiers: SCORING_TIERS,
+      standardItems: groupStandardItemsByTier(state.standardItems),
     };
-    await repo.writeState(nextState);
-    return nextState;
+  }
+
+  async function saveState(nextState) {
+    const validated = {
+      schemaVersion: SCHEMA_VERSION,
+      pets: nextState.pets,
+      standardItems: nextState.standardItems,
+      growthLogs: nextState.growthLogs,
+    };
+    await repo.writeState(validated);
+    return validated;
   }
 
   async function handleGetPets(res) {
     const state = await repo.readState();
-    sendJson(res, 200, {
-      schemaVersion: state.schemaVersion,
-      pets: toPetViews(state.pets),
-      species: catalog.listSpecies(),
-    });
+    sendJson(res, 200, buildAppPayload(state));
   }
 
   async function handleCreatePet(req, res) {
@@ -178,52 +205,77 @@ export function createAppServer({
         petName: nameCheck.petName,
         speciesId,
         xp: 0,
+        createdAt: new Date().toISOString(),
+        maxedAt: null,
       };
-      const nextState = await savePets([...state.pets, newPet]);
+      const nextState = await saveState({
+        ...state,
+        pets: [...state.pets, newPet],
+      });
       return {
         pet: enrichPetView(newPet, catalog),
-        pets: toPetViews(nextState.pets),
+        ...buildAppPayload(nextState),
       };
     });
 
     sendJson(res, 201, result);
   }
 
-  async function handleScorePets(req, res) {
+  async function handleAddScorePets(req, res) {
     const body = await readJsonBody(req);
     const selectedIds = Array.isArray(body.selectedIds) ? body.selectedIds : [];
-    const delta = body.delta;
-    const confirmErase = Boolean(body.confirmErase);
-
-    if (selectedIds.length === 0 || (delta !== 1 && delta !== -1)) {
-      sendJson(res, 400, {
-        code: 'BAD_REQUEST',
-        error: '计分请求参数无效：需要至少一只神兽且 delta 为 +1 或 -1',
-      });
-      return;
-    }
+    const tier = typeof body.tier === 'string' ? body.tier.trim() : '';
+    const standardItemId =
+      typeof body.standardItemId === 'string' ? body.standardItemId.trim() : '';
+    const detail = typeof body.detail === 'string' ? body.detail : '';
 
     const result = await runExclusive(async () => {
       const state = await repo.readState();
-      const outcome = applyBatchScore(state.pets, selectedIds, delta, {
-        confirmErase,
+      const outcome = applyBatchAddScore(state.pets, selectedIds, {
+        tier,
+        standardItemId,
+        detail,
+        standardItems: state.standardItems,
       });
 
-      if (outcome.status === 'needs_confirm') {
-        return {
-          status: 'needs_confirm',
-          zeroEraseTargets: toPetViews(outcome.zeroEraseTargets),
-          removedIds: [],
-          pets: toPetViews(state.pets),
-        };
-      }
+      const nextState = await saveState({
+        ...state,
+        pets: outcome.nextPets,
+        growthLogs: [...state.growthLogs, ...outcome.logs],
+      });
 
-      const nextState = await savePets(outcome.nextPets);
       return {
         status: 'applied',
-        zeroEraseTargets: [],
-        removedIds: outcome.removedIds,
-        pets: toPetViews(nextState.pets),
+        leveledUpByPetId: outcome.leveledUpByPetId,
+        ...buildAppPayload(nextState),
+      };
+    });
+
+    sendJson(res, 200, result);
+  }
+
+  async function handleDeductScorePets(req, res) {
+    const body = await readJsonBody(req);
+    const selectedIds = Array.isArray(body.selectedIds) ? body.selectedIds : [];
+    const delta = body.delta;
+    const note = typeof body.note === 'string' ? body.note : '';
+
+    const result = await runExclusive(async () => {
+      const state = await repo.readState();
+      const outcome = applyBatchDeductScore(state.pets, selectedIds, {
+        delta,
+        note,
+      });
+
+      const nextState = await saveState({
+        ...state,
+        pets: outcome.nextPets,
+        growthLogs: [...state.growthLogs, ...outcome.logs],
+      });
+
+      return {
+        status: 'applied',
+        ...buildAppPayload(nextState),
       };
     });
 
@@ -260,10 +312,13 @@ export function createAppServer({
       };
       const nextPets = [...state.pets];
       nextPets[idx] = updatedPet;
-      const nextState = await savePets(nextPets);
+      const nextState = await saveState({
+        ...state,
+        pets: nextPets,
+      });
       return {
         pet: enrichPetView(updatedPet, catalog),
-        pets: toPetViews(nextState.pets),
+        ...buildAppPayload(nextState),
       };
     });
 
@@ -293,8 +348,12 @@ export function createAppServer({
         await handleCreatePet(req, res);
         return;
       }
-      if (req.method === 'POST' && pathname === '/api/pets/score') {
-        await handleScorePets(req, res);
+      if (req.method === 'POST' && pathname === '/api/pets/score/add') {
+        await handleAddScorePets(req, res);
+        return;
+      }
+      if (req.method === 'POST' && pathname === '/api/pets/score/deduct') {
+        await handleDeductScorePets(req, res);
         return;
       }
       if (req.method === 'PATCH' && pathname.startsWith('/api/pets/')) {

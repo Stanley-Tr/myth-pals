@@ -278,7 +278,7 @@ body {
 
 .card-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
   gap: 6px;
 }
@@ -577,41 +577,29 @@ body {
   margin-top: 14px;
 }
 
-.modal-rename,
-.modal-erase {
-  max-width: 480px;
+.pet-card.is-maxed {
+  background: linear-gradient(180deg, #fffdf5 0%, #fff7e2 100%);
+  border-color: #e5b24d;
+  box-shadow: 0 6px 18px rgba(229, 152, 36, 0.14);
 }
 
-.erase-notice {
-  background: var(--warn-bg);
-  border: 1.5px solid var(--warn-border);
-  border-radius: 14px;
-  padding: 14px 16px;
-  color: var(--warn-text);
-}
-
-.erase-desc {
-  margin: 0 0 10px;
+.maxed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #fef0ca;
+  border: 1.5px solid #e59824;
+  color: #8f5300;
   font-size: 16px;
-}
-
-.erase-list {
-  margin: 0;
-  padding-left: 20px;
   font-weight: 700;
-  font-size: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  white-space: nowrap;
 }
 
-.btn-warm-confirm {
-  background: var(--warn-border);
-  color: #ffffff;
-}
-
-.btn-warm-confirm:hover:not(:disabled) {
-  background: #c97d22;
+.modal-rename {
+  max-width: 480px;
 }
 
 @media (max-width: 680px) {

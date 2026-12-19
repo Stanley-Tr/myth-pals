@@ -11,11 +11,17 @@ test('T01, T02, T03, T04, T21: empty state, create pets, independent duplicates,
   let srv = await startTestServer(tmpDir);
 
   try {
-    // T01: Initial GET /api/pets when data/pets.json does not exist returns empty array
+    // T01: Initial GET /api/pets when data/pets.json does not exist returns empty pets + default standardItems & tiers
     const emptyRes = await fetch(`${srv.baseUrl}/api/pets`);
     assert.equal(emptyRes.status, 200);
     const emptyBody = await emptyRes.json();
+    assert.equal(emptyBody.schemaVersion, 2);
     assert.deepEqual(emptyBody.pets, []);
+    assert.equal(emptyBody.tiers.length, 4);
+    assert.equal(emptyBody.standardItems.achieve.length >= 3, true);
+    assert.equal(emptyBody.standardItems.initiative.length >= 3, true);
+    assert.equal(emptyBody.standardItems.challenge.length >= 3, true);
+    assert.equal(emptyBody.standardItems.breakthrough.length >= 3, true);
 
     // T04: Reject blank / whitespace-only names with 400 and field errors
     const badRes = await fetch(`${srv.baseUrl}/api/pets`, {
@@ -49,8 +55,11 @@ test('T01, T02, T03, T04, T21: empty state, create pets, independent duplicates,
       assert.equal(created.pet.xp, 0);
       assert.equal(created.pet.level, 0);
       assert.equal(created.pet.progress, 0);
+      assert.equal(created.pet.nextLevelSpan, 10);
+      assert.equal(created.pet.isMaxLevel, false);
       assert.equal(created.pet.badges, 0);
       assert.equal(created.pet.stageNumber, 1);
+      assert.equal(created.pet.maxedAt, null);
     }
 
     // T03: Fourth student chooses white_tiger with duplicate name -> independent record
@@ -74,12 +83,17 @@ test('T01, T02, T03, T04, T21: empty state, create pets, independent duplicates,
     assert.equal(listBody.pets[1].stageAsset, '/assets/pets/fox_01.png');
     assert.equal(listBody.pets[2].stageAsset, '/assets/pets/dragon_01.png');
 
-    // Verify disk JSON adheres strictly to schemaVersion: 1 minimal contract
+    // Verify disk JSON adheres strictly to schemaVersion: 2 three-part contract
     const rawJson = JSON.parse(await fs.readFile(path.join(tmpDir, 'pets.json'), 'utf8'));
-    assert.equal(rawJson.schemaVersion, 1);
+    assert.equal(rawJson.schemaVersion, 2);
     assert.equal(rawJson.pets.length, 4);
+    assert.equal(Array.isArray(rawJson.standardItems), true);
+    assert.equal(rawJson.standardItems.length >= 12, true);
+    assert.deepEqual(rawJson.growthLogs, []);
     assert.deepEqual(Object.keys(rawJson.pets[0]).sort(), [
+      'createdAt',
       'id',
+      'maxedAt',
       'petName',
       'speciesId',
       'studentName',
