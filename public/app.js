@@ -204,26 +204,45 @@ function renderSpeciesSelector() {
   }
 }
 
-function setAddFieldErrors(errors = {}) {
+function setModalFieldErrors(studentInput, studentErrorEl, petInput, petErrorEl, errors = {}) {
   if (errors.studentName) {
-    els.addStudentInput.classList.add('is-invalid');
-    els.addStudentError.textContent = errors.studentName;
-    els.addStudentError.hidden = false;
+    studentInput.classList.add('is-invalid');
+    studentErrorEl.textContent = errors.studentName;
+    studentErrorEl.hidden = false;
   } else {
-    els.addStudentInput.classList.remove('is-invalid');
-    els.addStudentError.hidden = true;
-    els.addStudentError.textContent = '';
+    studentInput.classList.remove('is-invalid');
+    studentErrorEl.hidden = true;
+    studentErrorEl.textContent = '';
   }
 
   if (errors.petName) {
-    els.addPetInput.classList.add('is-invalid');
-    els.addPetError.textContent = errors.petName;
-    els.addPetError.hidden = false;
+    petInput.classList.add('is-invalid');
+    petErrorEl.textContent = errors.petName;
+    petErrorEl.hidden = false;
   } else {
-    els.addPetInput.classList.remove('is-invalid');
-    els.addPetError.hidden = true;
-    els.addPetError.textContent = '';
+    petInput.classList.remove('is-invalid');
+    petErrorEl.hidden = true;
+    petErrorEl.textContent = '';
   }
+}
+
+function validateModalNames(studentInput, petInput) {
+  const studentName = studentInput.value.trim();
+  const petName = petInput.value.trim();
+  const errors = {};
+  if (!studentName) errors.studentName = '请填写学生姓名';
+  if (!petName) errors.petName = '请填写神兽名称';
+  return { ok: Object.keys(errors).length === 0, studentName, petName, errors };
+}
+
+function setAddFieldErrors(errors = {}) {
+  setModalFieldErrors(
+    els.addStudentInput,
+    els.addStudentError,
+    els.addPetInput,
+    els.addPetError,
+    errors,
+  );
 }
 
 function openAddModal() {
@@ -285,25 +304,13 @@ document.addEventListener('keydown', (event) => {
 });
 
 function setRenameFieldErrors(errors = {}) {
-  if (errors.studentName) {
-    els.renameStudentInput.classList.add('is-invalid');
-    els.renameStudentError.textContent = errors.studentName;
-    els.renameStudentError.hidden = false;
-  } else {
-    els.renameStudentInput.classList.remove('is-invalid');
-    els.renameStudentError.hidden = true;
-    els.renameStudentError.textContent = '';
-  }
-
-  if (errors.petName) {
-    els.renamePetInput.classList.add('is-invalid');
-    els.renamePetError.textContent = errors.petName;
-    els.renamePetError.hidden = false;
-  } else {
-    els.renamePetInput.classList.remove('is-invalid');
-    els.renamePetError.hidden = true;
-    els.renamePetError.textContent = '';
-  }
+  setModalFieldErrors(
+    els.renameStudentInput,
+    els.renameStudentError,
+    els.renamePetInput,
+    els.renamePetError,
+    errors,
+  );
 }
 
 function openRenameModal(pet) {
@@ -326,15 +333,12 @@ els.formRenamePet.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!state.renamingPetId) return;
 
-  const studentName = els.renameStudentInput.value.trim();
-  const petName = els.renamePetInput.value.trim();
-  const localErrors = {};
-  if (!studentName) localErrors.studentName = '请填写学生姓名';
-  if (!petName) localErrors.petName = '请填写神兽名称';
-  if (Object.keys(localErrors).length > 0) {
-    setRenameFieldErrors(localErrors);
+  const check = validateModalNames(els.renameStudentInput, els.renamePetInput);
+  if (!check.ok) {
+    setRenameFieldErrors(check.errors);
     return;
   }
+  const { studentName, petName } = check;
   setRenameFieldErrors({});
 
   const previousPets = state.pets;
@@ -406,15 +410,12 @@ els.btnEraseConfirm.addEventListener('click', async () => {
 
 els.formAddPet.addEventListener('submit', async (event) => {
   event.preventDefault();
-  const studentName = els.addStudentInput.value.trim();
-  const petName = els.addPetInput.value.trim();
-  const localErrors = {};
-  if (!studentName) localErrors.studentName = '请填写学生姓名';
-  if (!petName) localErrors.petName = '请填写神兽名称';
-  if (Object.keys(localErrors).length > 0) {
-    setAddFieldErrors(localErrors);
+  const check = validateModalNames(els.addStudentInput, els.addPetInput);
+  if (!check.ok) {
+    setAddFieldErrors(check.errors);
     return;
   }
+  const { studentName, petName } = check;
   setAddFieldErrors({});
 
   try {

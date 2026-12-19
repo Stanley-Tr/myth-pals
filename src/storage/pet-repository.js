@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
+export const SCHEMA_VERSION = 1;
+
 export class CorruptDataError extends Error {
   constructor(message, filePath) {
     super(message);
@@ -14,7 +16,7 @@ export function validatePersistedState(data, catalog) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('数据根节点必须为 JSON 对象');
   }
-  if (data.schemaVersion !== 1) {
+  if (data.schemaVersion !== SCHEMA_VERSION) {
     throw new Error(`不支持的 schemaVersion: ${String(data.schemaVersion)}`);
   }
   if (!Array.isArray(data.pets)) {
@@ -47,7 +49,7 @@ export function validatePersistedState(data, catalog) {
       throw new Error(`神兽 ${id} 的物种 ${speciesId} 未在目录中注册`);
     }
     if (!Number.isInteger(xp) || xp < 0) {
-      throw new Error(`神兽 ${id} 的经验值 ${String(xp)} 非法（必须为非负整数）`);
+      throw new Error(`神兽 ${id} 的经验 ${String(xp)} 非法（必须为非负整数）`);
     }
 
     return {
@@ -60,7 +62,7 @@ export function validatePersistedState(data, catalog) {
   });
 
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     pets: cleanPets,
   };
 }

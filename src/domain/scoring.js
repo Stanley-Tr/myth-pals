@@ -1,19 +1,24 @@
-export function computeLevel(xp) {
+export const XP_PER_LEVEL = 10;
+export const BADGES_PER_LEVEL_P0 = 5;
+
+function assertValidXp(xp) {
   if (!Number.isInteger(xp) || xp < 0) {
     throw new RangeError(`经验必须为非负整数，收到: ${xp}`);
   }
-  return Math.floor(xp / 10);
+}
+
+export function computeLevel(xp) {
+  assertValidXp(xp);
+  return Math.floor(xp / XP_PER_LEVEL);
 }
 
 export function computeProgress(xp) {
-  if (!Number.isInteger(xp) || xp < 0) {
-    throw new RangeError(`经验必须为非负整数，收到: ${xp}`);
-  }
-  return xp % 10;
+  assertValidXp(xp);
+  return xp % XP_PER_LEVEL;
 }
 
 export function computeBadgesP0(xp) {
-  return computeLevel(xp) * 5;
+  return computeLevel(xp) * BADGES_PER_LEVEL_P0;
 }
 
 export function resolveStage(species, level) {
