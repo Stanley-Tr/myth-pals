@@ -8,9 +8,13 @@ const state = {
   bannerError: null,
   corruptDataMode: false,
   stageUpIds: new Set(),
+  levelUpAnimations: new Map(),
   renamingPetId: null,
   addSubmitting: false,
   renameSubmitting: false,
+  addScoreTier: 'achieve',
+  addScoreStandardItemId: null,
+  addScoreSubmitting: false,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -44,6 +48,15 @@ const els = {
   renamePetError: document.getElementById('rename-pet-error'),
   btnRenameCancel: document.getElementById('btn-rename-cancel'),
   btnRenameSubmit: document.getElementById('btn-rename-submit'),
+  modalAddScore: document.getElementById('modal-add-score'),
+  formAddScore: document.getElementById('form-add-score'),
+  addScoreTargets: document.getElementById('add-score-targets'),
+  addScoreTiers: document.getElementById('add-score-tiers'),
+  addScoreStandardItems: document.getElementById('add-score-standard-items'),
+  addScoreItemError: document.getElementById('add-score-item-error'),
+  addScoreDetail: document.getElementById('add-score-detail'),
+  btnAddScoreCancel: document.getElementById('btn-add-score-cancel'),
+  btnAddScoreSubmit: document.getElementById('btn-add-score-submit'),
 };
 
 const addFormFields = {
@@ -190,6 +203,15 @@ function renderPets() {
     // Center: large transparent PNG (clicking image never toggles selection or scores)
     const visual = document.createElement('div');
     visual.className = 'card-visual';
+    const levelUpAnim = state.levelUpAnimations.get(pet.id);
+    if (levelUpAnim) {
+      const stepLevel = levelUpAnim.steps[levelUpAnim.index];
+      const toast = document.createElement('div');
+      toast.className = 'level-up-toast';
+      toast.textContent =
+        stepLevel >= 10 ? `升至 ${stepLevel} 级 · 已满级！` : `升至 ${stepLevel} 级！`;
+      visual.appendChild(toast);
+    }
     const img = document.createElement('img');
     img.src = pet.stageAsset;
     img.alt = `${pet.studentName}的${pet.petName}（${pet.speciesName}第${pet.stageNumber}成长阶段）`;
@@ -349,6 +371,8 @@ document.addEventListener('keydown', (event) => {
     closeAddModal();
   } else if (!els.modalRename.hidden && !state.renameSubmitting) {
     closeRenameModal();
+  } else if (!els.modalAddScore.hidden && !state.addScoreSubmitting) {
+    closeAddScoreModal();
   }
 });
 
@@ -483,6 +507,262 @@ els.formAddPet.addEventListener('submit', async (event) => {
   }
 });
 
+function clearLevelUpAnimation(petId) {
+  const existing = state.levelUpAnimations.get(petId);
+  if (existing && existing.timerId) {
+    clearTimeout(existing.timerId);
+  }
+  state.levelUpAnimations.delete(petId);
+}
+
+function scheduleNextLevelUpStep(petId) {
+  const anim = state.levelUpAnimations.get(petId);
+  if (!anim) return;
+  anim.timerId = setTimeout(() => {
+    const current = state.levelUpAnimations.get(petId);
+    if (!current) return;
+    if (current.index + 1 < current.steps.length) {
+      current.index += 1;
+      state.stageUpIds.add(petId);
+      renderPets();
+      scheduleNextLevelUpStep(petId);
+    } else {
+      state.levelUpAnimations.delete(petId);
+      renderPets();
+    }
+  }, 750);
+}
+
+function startLevelUpAnimations(leveledUpByPetId = {}) {
+  for (const [petId, steps] of Object.entries(leveledUpByPetId)) {
+    if (!Array.isArray(steps) || steps.length === 0) continue;
+    clearLevelUpAnimation(petId);
+    state.levelUpAnimations.set(petId, {
+      steps: [...steps],
+      index: 0,
+      timerId: null,
+    });
+    state.stageUpIds.add(petId);
+    scheduleNextLevelUpStep(petId);
+  }
+}
+
+function setAddScoreItemError(message) {
+  if (message) {
+    els.addScoreItemError.textContent = message;
+    els.addScoreItemError.hidden = false;
+  } else {
+    els.addScoreItemError.textContent = '';
+    els.addScoreItemError.hidden = true;
+  }
+}
+
+function renderAddScoreTargets() {
+  els.addScoreTargets.innerHTML = '';
+  const selectedPets = state.pets.filter(
+    (pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id),
+  );
+  for (const pet of selectedPets) {
+    const chip = document.createElement('span');
+    chip.className = 'target-chip';
+    chip.textContent = `${pet.studentName} · ${pet.petName}`;
+    els.addScoreTargets.appendChild(chip);
+  }
+}
+
+function renderAddScoreTiers() {
+  els.addScoreTiers.innerHTML = '';
+  for (const tier of state.tiers) {
+    const isSelected = tier.key === state.addScoreTier;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tier-card${isSelected ? ' is-selected' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+    btn.dataset.tierKey = tier.key;
+
+    const head = document.createElement('div');
+    head.className = 'tier-card-head';
+
+    const title = document.createElement('span');
+    title.className = 'tier-title';
+    title.textContent = tier.title;
+
+    const delta = document.createElement('span');
+    delta.className = 'tier-delta';
+    delta.textContent = `+${tier.delta}`;
+
+    const check = document.createElement('span');
+    check.className = 'tier-check';
+    check.textContent = '✓';
+
+    head.append(title, delta, check);
+
+    const criterion = document.createElement('div');
+    criterion.className = 'tier-criterion';
+    criterion.textContent = tier.criterion;
+
+    const kidPhrase = document.createElement('div');
+    kidPhrase.className = 'tier-kid-phrase';
+    kidPhrase.textContent = `孩子能理解的话：“${tier.kidPhrase}”`;
+
+    btn.append(head, criterion, kidPhrase);
+    btn.addEventListener('click', () => {
+      if (state.addScoreSubmitting) return;
+      state.addScoreTier = tier.key;
+      const tierItems = state.standardItems[tier.key] || [];
+      state.addScoreStandardItemId = tierItems[0]?.id || null;
+      setAddScoreItemError('');
+      renderAddScoreTiers();
+      renderAddScoreStandardItems();
+    });
+    els.addScoreTiers.appendChild(btn);
+  }
+}
+
+function renderAddScoreStandardItems() {
+  els.addScoreStandardItems.innerHTML = '';
+  const items = state.standardItems[state.addScoreTier] || [];
+  if (items.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'standard-empty';
+    empty.textContent = '当前档位暂无表现标准项';
+    els.addScoreStandardItems.appendChild(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const isSelected = item.id === state.addScoreStandardItemId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `standard-chip${isSelected ? ' is-selected' : ''}`;
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(isSelected));
+    btn.dataset.standardItemId = item.id;
+
+    const dot = document.createElement('span');
+    dot.className = 'standard-chip-dot';
+    dot.textContent = '✓';
+
+    const label = document.createElement('span');
+    label.textContent = item.label;
+
+    btn.append(dot, label);
+    btn.addEventListener('click', () => {
+      if (state.addScoreSubmitting) return;
+      state.addScoreStandardItemId = item.id;
+      setAddScoreItemError('');
+      renderAddScoreStandardItems();
+    });
+    els.addScoreStandardItems.appendChild(btn);
+  }
+}
+
+function openAddScoreModal() {
+  const selectableSelected = state.pets.filter(
+    (pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id),
+  );
+  if (selectableSelected.length === 0) return;
+
+  state.addScoreSubmitting = false;
+  els.btnAddScoreSubmit.disabled = false;
+  els.btnAddScoreCancel.disabled = false;
+  state.addScoreTier = state.tiers[0]?.key || 'achieve';
+  const defaultItems = state.standardItems[state.addScoreTier] || [];
+  state.addScoreStandardItemId = defaultItems[0]?.id || null;
+  els.addScoreDetail.value = '';
+  setAddScoreItemError('');
+  renderAddScoreTargets();
+  renderAddScoreTiers();
+  renderAddScoreStandardItems();
+  els.modalAddScore.hidden = false;
+}
+
+function closeAddScoreModal() {
+  state.addScoreSubmitting = false;
+  els.btnAddScoreSubmit.disabled = false;
+  els.btnAddScoreCancel.disabled = false;
+  els.modalAddScore.hidden = true;
+}
+
+els.btnAddScoreCancel.addEventListener('click', () => {
+  if (!state.addScoreSubmitting) {
+    closeAddScoreModal();
+  }
+});
+
+els.formAddScore.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (state.addScoreSubmitting) return;
+
+  const selectedIds = state.pets
+    .filter((pet) => !pet.isMaxLevel && state.selectedIds.has(pet.id))
+    .map((pet) => pet.id);
+  if (selectedIds.length === 0) {
+    closeAddScoreModal();
+    return;
+  }
+
+  const tierItems = state.standardItems[state.addScoreTier] || [];
+  const chosenItem = tierItems.find((item) => item.id === state.addScoreStandardItemId);
+  if (!chosenItem) {
+    setAddScoreItemError('请先选择一项表现标准项');
+    return;
+  }
+
+  setAddScoreItemError('');
+  state.addScoreSubmitting = true;
+  els.btnAddScoreSubmit.disabled = true;
+  els.btnAddScoreCancel.disabled = true;
+
+  const tier = state.addScoreTier;
+  const standardItemId = chosenItem.id;
+  const detail = els.addScoreDetail.value.trim();
+
+  const run = async () => {
+    const previousPets = state.pets;
+    const prevStages = new Map(previousPets.map((p) => [p.id, p.stageNumber]));
+
+    try {
+      const res = await fetch('/api/pets/score/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ selectedIds, tier, standardItemId, detail }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        state.pets = previousPets;
+        state.bannerError = body.error || '加分保存失败，已恢复原分数。';
+        closeAddScoreModal();
+        renderPets();
+        return;
+      }
+
+      state.stageUpIds = new Set(
+        (body.pets || [])
+          .filter((p) => (prevStages.get(p.id) ?? p.stageNumber) < p.stageNumber)
+          .map((p) => p.id),
+      );
+      syncPayloadState(body);
+      startLevelUpAnimations(body.leveledUpByPetId || {});
+      state.bannerError = null;
+      closeAddScoreModal();
+      renderPets();
+    } catch {
+      state.pets = previousPets;
+      state.bannerError = '无法连接本地神兽服务，已恢复原分数。';
+      closeAddScoreModal();
+      renderPets();
+    } finally {
+      state.addScoreSubmitting = false;
+      els.btnAddScoreSubmit.disabled = false;
+      els.btnAddScoreCancel.disabled = false;
+    }
+  };
+
+  frontendScoreQueue = frontendScoreQueue.then(run, run);
+});
+
 function enqueueQuickScore(endpoint, payload) {
   const selectedIds = [...state.selectedIds];
   if (selectedIds.length === 0) return Promise.resolve();
@@ -535,15 +815,7 @@ els.btnClearSelection.addEventListener('click', () => {
   renderPets();
 });
 
-els.btnAddXp.addEventListener('click', () => {
-  const firstAchieveItem = state.standardItems.achieve?.[0];
-  if (!firstAchieveItem) return;
-  enqueueQuickScore('/api/pets/score/add', {
-    tier: 'achieve',
-    standardItemId: firstAchieveItem.id,
-    detail: '',
-  });
-});
+els.btnAddXp.addEventListener('click', openAddScoreModal);
 
 els.btnSubXp.addEventListener('click', () => {
   enqueueQuickScore('/api/pets/score/deduct', {

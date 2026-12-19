@@ -28,7 +28,7 @@
             <button type="button" id="btn-clear-selection" class="btn btn-ghost">清空选择</button>
           </div>
           <div class="scoring-group">
-            <button type="button" id="btn-add-xp" class="btn btn-blue" disabled>＋ 加一分</button>
+            <button type="button" id="btn-add-xp" class="btn btn-blue" disabled>＋ 加分</button>
             <button type="button" id="btn-sub-xp" class="btn btn-brown" disabled>－ 扣一分</button>
           </div>
         </div>
@@ -134,6 +134,47 @@
         <div class="modal-footer">
           <button type="button" id="btn-rename-cancel" class="btn btn-ghost">取消</button>
           <button type="submit" id="btn-rename-submit" class="btn btn-amber">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- D: 记录加分弹层 -->
+  <div id="modal-add-score" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-add-score" role="dialog" aria-modal="true" aria-labelledby="modal-add-score-title">
+      <h2 id="modal-add-score-title" class="modal-title">记录加分</h2>
+      <form id="form-add-score" novalidate>
+        <div class="form-field">
+          <span class="field-label">本次受奖神兽</span>
+          <div id="add-score-targets" class="target-chips"></div>
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">选择加分档位</span>
+          <div id="add-score-tiers" class="tier-grid" role="radiogroup" aria-label="选择加分档位"></div>
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">选择表现标准项</span>
+          <div id="add-score-standard-items" class="standard-item-list" role="radiogroup" aria-label="选择表现标准项"></div>
+          <p id="add-score-item-error" class="field-error" role="alert" hidden></p>
+        </div>
+
+        <div class="form-field">
+          <label for="add-score-detail" class="field-label">具体任务补充（选填）</label>
+          <input
+            id="add-score-detail"
+            name="detail"
+            type="text"
+            class="field-input"
+            placeholder="例如：自己先用小盒子分类积木，再收好拼图"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-add-score-cancel" class="btn btn-ghost">取消</button>
+          <button type="submit" id="btn-add-score-submit" class="btn btn-blue">确认加分</button>
         </div>
       </form>
     </div>
