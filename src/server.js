@@ -6,12 +6,16 @@ import { fileURLToPath } from 'node:url';
 
 import { createPetCatalog } from './domain/pet-catalog.js';
 import {
+  DEDUCT_DELTAS,
+  MAX_LEVEL,
   SCORING_TIERS,
-  SCORING_TIER_MAP,
   applyBatchAddScore,
   applyBatchDeductScore,
+  createStandardItem,
+  deleteStandardItem,
   enrichPetView,
   listPetGrowthLogs,
+  renameStandardItem,
   summarizePetGrowthLogs,
   validatePetNames,
 } from './domain/scoring.js';
@@ -38,6 +42,9 @@ const STATIC_ROUTES = {
   '/index.html': path.join(PROJECT_ROOT, 'public', 'index.html'),
   '/styles.css': path.join(PROJECT_ROOT, 'public', 'styles.css'),
   '/app.js': path.join(PROJECT_ROOT, 'public', 'app.js'),
+  '/modals-pet.js': path.join(PROJECT_ROOT, 'public', 'modals-pet.js'),
+  '/modals-scoring.js': path.join(PROJECT_ROOT, 'public', 'modals-scoring.js'),
+  '/modal-growth-logs.js': path.join(PROJECT_ROOT, 'public', 'modal-growth-logs.js'),
 };
 
 async function readJsonBody(req) {
@@ -70,6 +77,23 @@ function sendJson(res, statusCode, payload) {
 function sendNotFound(res) {
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
   res.end('Not Found');
+}
+
+function extractSinglePathId(pathname, prefix, suffix = '') {
+  const raw = suffix
+    ? pathname.slice(prefix.length, -suffix.length)
+    : pathname.slice(prefix.length);
+  if (!raw) return null;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  if (!decoded || decoded.includes('/')) {
+    return null;
+  }
+  return decoded;
 }
 
 async function serveStaticFile(res, filePath) {
@@ -163,6 +187,8 @@ export function createAppServer({
   function buildAppPayload(state) {
     return {
       schemaVersion: state.schemaVersion,
+      maxLevel: MAX_LEVEL,
+      deductDeltas: [...DEDUCT_DELTAS],
       pets: toPetViews(state.pets, state.growthLogs),
       species: catalog.listSpecies(),
       tiers: SCORING_TIERS,
@@ -289,8 +315,8 @@ export function createAppServer({
   }
 
   async function handleRenamePet(req, res, pathname) {
-    const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
-    if (!petId || petId.includes('/')) {
+    const petId = extractSinglePathId(pathname, '/api/pets/');
+    if (!petId) {
       sendNotFound(res);
       return;
     }
@@ -337,8 +363,8 @@ export function createAppServer({
   }
 
   async function handleDeletePet(res, pathname) {
-    const petId = decodeURIComponent(pathname.slice('/api/pets/'.length));
-    if (!petId || petId.includes('/')) {
+    const petId = extractSinglePathId(pathname, '/api/pets/');
+    if (!petId) {
       sendNotFound(res);
       return;
     }
@@ -370,41 +396,19 @@ export function createAppServer({
 
   async function handleCreateStandardItem(req, res) {
     const body = await readJsonBody(req);
-    const tier = typeof body.tier === 'string' ? body.tier.trim() : '';
-    const label = typeof body.label === 'string' ? body.label.trim() : '';
-
-    if (!SCORING_TIER_MAP.has(tier)) {
-      sendJson(res, 400, { code: 'BAD_REQUEST', error: '请选择有效的加分档位' });
-      return;
-    }
-    if (!label) {
-      sendJson(res, 400, { code: 'BAD_REQUEST', error: '请填写表现标准项名称' });
-      return;
-    }
 
     const result = await runExclusive(async () => {
       const state = await repo.readState();
-      const duplicate = state.standardItems.some(
-        (item) => item.tier === tier && item.label === label,
-      );
-      if (duplicate) {
-        const err = new Error('当前档位已存在相同的表现标准项');
-        err.statusCode = 400;
-        throw err;
-      }
-
-      const newItem = {
-        id: `std-${crypto.randomUUID()}`,
-        tier,
-        label,
-        createdAt: new Date().toISOString(),
-      };
+      const outcome = createStandardItem(state.standardItems, {
+        tier: body.tier,
+        label: body.label,
+      });
       const nextState = await saveState({
         ...state,
-        standardItems: [...state.standardItems, newItem],
+        standardItems: outcome.nextStandardItems,
       });
       return {
-        standardItem: newItem,
+        standardItem: outcome.standardItem,
         ...buildAppPayload(nextState),
       };
     });
@@ -413,44 +417,26 @@ export function createAppServer({
   }
 
   async function handleUpdateStandardItem(req, res, pathname) {
-    const itemId = decodeURIComponent(pathname.slice('/api/standard-items/'.length));
-    if (!itemId || itemId.includes('/')) {
+    const itemId = extractSinglePathId(pathname, '/api/standard-items/');
+    if (!itemId) {
       sendNotFound(res);
       return;
     }
 
     const body = await readJsonBody(req);
-    const label = typeof body.label === 'string' ? body.label.trim() : '';
-    if (!label) {
-      sendJson(res, 400, { code: 'BAD_REQUEST', error: '请填写表现标准项名称' });
-      return;
-    }
 
     const result = await runExclusive(async () => {
       const state = await repo.readState();
-      const idx = state.standardItems.findIndex((item) => item.id === itemId);
-      if (idx === -1) {
+      const outcome = renameStandardItem(state.standardItems, itemId, body.label);
+      if (!outcome) {
         return null;
       }
-      const target = state.standardItems[idx];
-      const duplicate = state.standardItems.some(
-        (item) => item.id !== itemId && item.tier === target.tier && item.label === label,
-      );
-      if (duplicate) {
-        const err = new Error('当前档位已存在相同的表现标准项');
-        err.statusCode = 400;
-        throw err;
-      }
-
-      const updatedItem = { ...target, label };
-      const nextItems = [...state.standardItems];
-      nextItems[idx] = updatedItem;
       const nextState = await saveState({
         ...state,
-        standardItems: nextItems,
+        standardItems: outcome.nextStandardItems,
       });
       return {
-        standardItem: updatedItem,
+        standardItem: outcome.standardItem,
         ...buildAppPayload(nextState),
       };
     });
@@ -464,34 +450,24 @@ export function createAppServer({
   }
 
   async function handleDeleteStandardItem(res, pathname) {
-    const itemId = decodeURIComponent(pathname.slice('/api/standard-items/'.length));
-    if (!itemId || itemId.includes('/')) {
+    const itemId = extractSinglePathId(pathname, '/api/standard-items/');
+    if (!itemId) {
       sendNotFound(res);
       return;
     }
 
     const result = await runExclusive(async () => {
       const state = await repo.readState();
-      const target = state.standardItems.find((item) => item.id === itemId);
-      if (!target) {
+      const outcome = deleteStandardItem(state.standardItems, itemId);
+      if (!outcome) {
         return null;
       }
-      const sameTierCount = state.standardItems.filter(
-        (item) => item.tier === target.tier,
-      ).length;
-      if (sameTierCount <= 1) {
-        const err = new Error('每个档位至少保留 1 个表现标准项，不能删除最后一项');
-        err.statusCode = 400;
-        throw err;
-      }
-
-      const nextItems = state.standardItems.filter((item) => item.id !== itemId);
       const nextState = await saveState({
         ...state,
-        standardItems: nextItems,
+        standardItems: outcome.nextStandardItems,
       });
       return {
-        removedStandardItemId: itemId,
+        removedStandardItemId: outcome.removedStandardItemId,
         ...buildAppPayload(nextState),
       };
     });
@@ -505,9 +481,8 @@ export function createAppServer({
   }
 
   async function handleGetPetLogs(res, pathname) {
-    const rawId = pathname.slice('/api/pets/'.length, -'/logs'.length);
-    const petId = decodeURIComponent(rawId);
-    if (!petId || petId.includes('/')) {
+    const petId = extractSinglePathId(pathname, '/api/pets/', '/logs');
+    if (!petId) {
       sendNotFound(res);
       return;
     }

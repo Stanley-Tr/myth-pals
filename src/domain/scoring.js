@@ -344,6 +344,85 @@ export function applyBatchDeductScore(
   };
 }
 
+export function createStandardItem(
+  standardItems,
+  { tier, label, now = new Date().toISOString() },
+) {
+  const normalizedTier = typeof tier === 'string' ? tier.trim() : '';
+  const trimmedLabel = typeof label === 'string' ? label.trim() : '';
+
+  if (!SCORING_TIER_MAP.has(normalizedTier)) {
+    throw createValidationError('请选择有效的加分档位');
+  }
+  if (!trimmedLabel) {
+    throw createValidationError('请填写表现标准项名称');
+  }
+  if (
+    standardItems.some(
+      (item) => item.tier === normalizedTier && item.label === trimmedLabel,
+    )
+  ) {
+    throw createValidationError('当前档位已存在相同的表现标准项');
+  }
+
+  const standardItem = {
+    id: `std-${crypto.randomUUID()}`,
+    tier: normalizedTier,
+    label: trimmedLabel,
+    createdAt: now,
+  };
+  return {
+    standardItem,
+    nextStandardItems: [...standardItems, standardItem],
+  };
+}
+
+export function renameStandardItem(standardItems, itemId, rawLabel) {
+  const trimmedLabel = typeof rawLabel === 'string' ? rawLabel.trim() : '';
+  if (!trimmedLabel) {
+    throw createValidationError('请填写表现标准项名称');
+  }
+
+  const idx = standardItems.findIndex((item) => item.id === itemId);
+  if (idx === -1) {
+    return null;
+  }
+
+  const target = standardItems[idx];
+  const duplicate = standardItems.some(
+    (item) =>
+      item.id !== itemId && item.tier === target.tier && item.label === trimmedLabel,
+  );
+  if (duplicate) {
+    throw createValidationError('当前档位已存在相同的表现标准项');
+  }
+
+  const standardItem = { ...target, label: trimmedLabel };
+  const nextStandardItems = [...standardItems];
+  nextStandardItems[idx] = standardItem;
+  return {
+    standardItem,
+    nextStandardItems,
+  };
+}
+
+export function deleteStandardItem(standardItems, itemId) {
+  const target = standardItems.find((item) => item.id === itemId);
+  if (!target) {
+    return null;
+  }
+
+  const sameTierCount = standardItems.filter((item) => item.tier === target.tier).length;
+  if (sameTierCount <= 1) {
+    throw createValidationError('每个档位至少保留 1 个表现标准项，不能删除最后一项');
+  }
+
+  return {
+    removedStandardItemId: itemId,
+    nextStandardItems: standardItems.filter((item) => item.id !== itemId),
+  };
+}
+
 export function summarizePetGrowthLogs(growthLogs, petId) {
   const countsByTier = {};
   for (const tier of SCORING_TIERS) {

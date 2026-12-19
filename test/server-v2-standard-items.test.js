@@ -195,3 +195,37 @@ test('Ticket #13: standard items write-failure rollback preserves disk snapshot'
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Server exposes maxLevel/deductDeltas metadata, split ES modules, and handles malformed path IDs without 500', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'myth-pals-review-fix-'));
+  const srv = await startTestServer({ dataDir: tmpDir });
+  try {
+    const petsRes = await fetch(`${srv.baseUrl}/api/pets`);
+    assert.equal(petsRes.status, 200);
+    const payload = await petsRes.json();
+    assert.equal(payload.maxLevel, 10);
+    assert.deepEqual(payload.deductDeltas, [-1, -3, -5]);
+
+    for (const modulePath of ['/app.js', '/modals-pet.js', '/modals-scoring.js', '/modal-growth-logs.js']) {
+      const modRes = await fetch(`${srv.baseUrl}${modulePath}`);
+      assert.equal(modRes.status, 200, `expected 200 for ${modulePath}`);
+      assert.match(modRes.headers.get('content-type') || '', /application\/javascript/);
+    }
+
+    const badPetLogs = await fetch(`${srv.baseUrl}/api/pets/%E0%A4%A/logs`);
+    assert.equal(badPetLogs.status, 404);
+
+    const badPetDelete = await fetch(`${srv.baseUrl}/api/pets/%E0%A4%A`, { method: 'DELETE' });
+    assert.equal(badPetDelete.status, 404);
+
+    const badItemPatch = await fetch(`${srv.baseUrl}/api/standard-items/%E0%A4%A`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label: '测试' }),
+    });
+    assert.equal(badItemPatch.status, 404);
+  } finally {
+    await srv.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

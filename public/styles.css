@@ -252,7 +252,7 @@ body {
 
 .pet-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 352px), 1fr));
   gap: 20px;
   align-items: stretch;
 }
@@ -346,7 +346,7 @@ body {
 .stats-xp {
   font-weight: 700;
   color: var(--text-main);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .card-visual {
@@ -536,12 +536,12 @@ body {
 
 .field-error {
   margin: 0;
-  padding: 4px 10px;
+  padding: 6px 10px;
   border-radius: 8px;
   background: var(--warn-bg);
   border: 1px solid var(--warn-border);
   color: var(--warn-text);
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -622,11 +622,16 @@ body {
   box-shadow: 0 6px 18px rgba(229, 152, 36, 0.14);
 }
 
+.pet-card.is-maxed .card-header {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+}
+
 .maxed-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 12px;
+  padding: 3px 10px;
   margin-top: 6px;
   border-radius: 999px;
   background: #fef0ca;
@@ -753,7 +758,8 @@ body {
   border-radius: 999px;
   background: #ffffff;
   color: var(--text-main);
-  padding: 7px 14px;
+  min-height: 44px;
+  padding: 8px 14px;
   font-size: 16px;
   font-weight: 600;
   font-family: inherit;
@@ -971,11 +977,15 @@ body {
   border-radius: 999px;
   background: #ffffff;
   color: var(--text-main);
-  padding: 6px 14px;
+  min-height: 44px;
+  padding: 8px 14px;
   font-size: 16px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .manage-tab.is-selected {
@@ -1188,5 +1198,11 @@ body {
 
   .manage-add-form {
     flex-direction: column;
+  }
+}
+
+@media (max-width: 420px) {
+  .stats-box {
+    white-space: normal;
   }
 }

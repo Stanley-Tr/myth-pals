@@ -20,8 +20,11 @@ import {
   computeLevelUpSteps,
   computeProgress,
   createDefaultStandardItems,
+  createStandardItem,
+  deleteStandardItem,
   enrichPetView,
   nextLevelSpanForLevel,
+  renameStandardItem,
   resolveStage,
   thresholdForLevel,
   validatePetNames,
@@ -313,4 +316,53 @@ test('enrichPetView builds complete V0.2 view model for -1, mid-level, and maxed
   assert.equal(maxView.badges, 50);
   assert.equal(maxView.stageNumber, 3);
   assert.equal(maxView.stageAsset, '/assets/pets/tiger_03.png');
+});
+
+test('Domain/Scoring enforces standard-item create, rename, and delete invariants', () => {
+  const seed = [
+    { id: 'std-a1', tier: 'achieve', label: '整理桌面', createdAt: '2026-12-19T00:00:00.000Z' },
+    { id: 'std-i1', tier: 'initiative', label: '主动阅读', createdAt: '2026-12-19T00:00:00.000Z' },
+  ];
+
+  // Create trims whitespace and allows same label in a different tier
+  const created = createStandardItem(seed, {
+    tier: 'initiative',
+    label: '  整理桌面  ',
+    now: '2026-12-19T01:00:00.000Z',
+  });
+  assert.equal(created.standardItem.label, '整理桌面');
+  assert.equal(created.nextStandardItems.length, 3);
+
+  // Rejects duplicate in same tier, blank label, or invalid tier
+  assert.throws(
+    () => createStandardItem(created.nextStandardItems, { tier: 'initiative', label: '整理桌面' }),
+    /已存在相同/,
+  );
+  assert.throws(
+    () => createStandardItem(created.nextStandardItems, { tier: 'achieve', label: '   ' }),
+    /请填写表现标准项名称/,
+  );
+  assert.throws(
+    () => createStandardItem(created.nextStandardItems, { tier: 'unknown', label: '测试项' }),
+    /有效的加分档位/,
+  );
+
+  // Rename trims whitespace, rejects duplicate, returns null for missing ID
+  const renamed = renameStandardItem(created.nextStandardItems, created.standardItem.id, ' 主动整理桌面 ');
+  assert.equal(renamed.standardItem.label, '主动整理桌面');
+  assert.equal(renameStandardItem(created.nextStandardItems, 'missing-id', '新名称'), null);
+  assert.throws(
+    () => renameStandardItem(renamed.nextStandardItems, created.standardItem.id, '主动阅读'),
+    /已存在相同/,
+  );
+
+  // Delete removes item when >1 in tier, blocks deleting last item in tier, returns null for missing ID
+  const deleted = deleteStandardItem(renamed.nextStandardItems, created.standardItem.id);
+  assert.equal(deleted.removedStandardItemId, created.standardItem.id);
+  assert.equal(deleted.nextStandardItems.length, 2);
+  assert.equal(deleteStandardItem(deleted.nextStandardItems, 'missing-id'), null);
+  assert.throws(
+    () => deleteStandardItem(deleted.nextStandardItems, 'std-a1'),
+    /至少保留 1 个/,
+  );
 });
