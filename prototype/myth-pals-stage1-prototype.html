@@ -1,0 +1,2429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班级神兽小宠物 · Stage 1 交互原型（门禁一）</title>
+  <style>
+    :root {
+      --bg-page: #faf6ee;
+      --bg-surface: #ffffff;
+      --bg-soft: #f3ecdf;
+      --bg-ribbon: #ece4d5;
+      --border-warm: #e8dfce;
+      --border-strong: #d5c7af;
+      --text-main: #332a21;
+      --text-muted: #6e5d4f;
+      --text-subtle: #8b7a6b;
+
+      /* 绿色唯一承担“选中状态” */
+      --select-green: #22a06b;
+      --select-green-dark: #198256;
+      --select-tint: #f2fbf6;
+      --select-border: #5dc293;
+
+      /* 非绿色操作色 */
+      --action-add: #d48224;
+      --action-add-hover: #bc6f19;
+      --action-plus: #2b72b8;
+      --action-plus-hover: #215c96;
+      --action-minus-text: #6e5d4f;
+      --action-minus-border: #cbbba5;
+      --action-minus-hover-bg: #f6efe3;
+
+      /* 温和提示色（禁用刺眼红色羞辱标记） */
+      --warn-bg: #fff6ec;
+      --warn-border: #e8b88a;
+      --warn-text: #b45a22;
+
+      --radius-card: 20px;
+      --radius-btn: 14px;
+      --radius-modal: 24px;
+      --shadow-card: 0 6px 20px rgba(82, 62, 38, 0.06);
+      --shadow-card-hover: 0 10px 26px rgba(82, 62, 38, 0.1);
+      --shadow-modal: 0 24px 64px rgba(51, 42, 33, 0.2);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input {
+      font-family: inherit;
+      font-size: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 3px solid rgba(43, 114, 184, 0.45);
+      outline-offset: 2px;
+    }
+
+    /* 顶部审核辅助栏（明确区分正式版 UI） */
+    .proto-ribbon {
+      background: var(--bg-ribbon);
+      border-bottom: 1px dashed var(--border-strong);
+      padding: 8px 16px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .proto-ribbon-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+    }
+
+    .proto-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .proto-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .proto-label {
+      font-size: 12.5px;
+      color: var(--text-subtle);
+      margin-right: 2px;
+    }
+
+    .proto-chip {
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--text-main);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .proto-chip:hover {
+      background: #ffffff;
+      border-color: var(--text-muted);
+    }
+
+    .proto-chip.is-active {
+      background: var(--text-main);
+      color: #faf6ee;
+      border-color: var(--text-main);
+      font-weight: 600;
+    }
+
+    .proto-inspector {
+      max-width: 1440px;
+      margin: 10px auto 4px;
+      background: #fffdf9;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+      gap: 14px;
+    }
+
+    .proto-inspector[hidden] {
+      display: none;
+    }
+
+    .inspector-box h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .action-log {
+      margin: 0;
+      padding-left: 18px;
+      max-height: 180px;
+      overflow-y: auto;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+
+    .action-log li {
+      margin-bottom: 4px;
+    }
+
+    .json-dump {
+      margin: 0;
+      max-height: 180px;
+      overflow: auto;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #f5efe4;
+      border: 1px solid var(--border-warm);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-main);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* 吸顶常驻操作栏 */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(250, 246, 238, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-warm);
+      box-shadow: 0 4px 16px rgba(82, 62, 38, 0.04);
+    }
+
+    .app-header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 12px 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .header-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 24px;
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      color: var(--text-main);
+    }
+
+    .header-row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+    }
+
+    .selection-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .selected-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 16px;
+      font-weight: 700;
+      background: var(--bg-soft);
+      color: var(--text-muted);
+      border: 1.5px solid var(--border-warm);
+      font-variant-numeric: tabular-nums;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    /* 绿色唯一用于选中状态 */
+    .selected-pill.has-selection {
+      background: var(--select-tint);
+      border-color: var(--select-border);
+      color: var(--select-green-dark);
+    }
+
+    .selected-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--border-strong);
+      flex: none;
+    }
+
+    .selected-pill.has-selection .selected-dot {
+      background: var(--select-green);
+    }
+
+    .btn-ghost-sm {
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-main);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 15px;
+      font-weight: 600;
+      min-height: 38px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-ghost-sm:hover:not(:disabled) {
+      background: var(--bg-soft);
+      border-color: var(--text-muted);
+    }
+
+    .btn-ghost-sm:disabled {
+      opacity: 0.45;
+      background: #f5f0e7;
+    }
+
+    .score-tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-primary-add {
+      border: none;
+      background: var(--action-add);
+      color: #ffffff;
+      border-radius: var(--radius-btn);
+      padding: 10px 18px;
+      min-height: 44px;
+      font-size: 17px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(212, 130, 36, 0.25);
+      transition: background 0.15s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+
+    .btn-primary-add:hover {
+      background: var(--action-add-hover);
+    }
+
+    .btn-primary-add:active {
+      transform: translateY(1px);
+    }
+
+    .btn-score-plus {
+      border: none;
+      background: var(--action-plus);
+      color: #ffffff;
+      border-radius: var(--radius-btn);
+      padding: 10px 20px;
+      min-height: 44px;
+      font-size: 17px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(43, 114, 184, 0.22);
+      transition: background 0.15s ease, opacity 0.15s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+
+    .btn-score-plus:hover:not(:disabled) {
+      background: var(--action-plus-hover);
+    }
+
+    .btn-score-plus:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-score-plus:disabled {
+      background: #e3dbcd;
+      color: #9c8f7f;
+      box-shadow: none;
+    }
+
+    .btn-score-minus {
+      border: 2px solid var(--action-minus-border);
+      background: #ffffff;
+      color: var(--action-minus-text);
+      border-radius: var(--radius-btn);
+      padding: 8px 18px;
+      min-height: 44px;
+      font-size: 17px;
+      font-weight: 700;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease, transform 0.08s ease;
+      white-space: nowrap;
+    }
+
+    .btn-score-minus:hover:not(:disabled) {
+      background: var(--action-minus-hover-bg);
+      border-color: var(--text-muted);
+      color: var(--text-main);
+    }
+
+    .btn-score-minus:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn-score-minus:disabled {
+      background: #f5f0e7;
+      border-color: #e3dbcd;
+      color: #a6998a;
+    }
+
+    /* 主内容区 */
+    .main-container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 22px 20px 48px;
+    }
+
+    /* A0 空态 */
+    .empty-state {
+      max-width: 560px;
+      margin: 56px auto;
+      background: var(--bg-surface);
+      border: 2px dashed var(--border-strong);
+      border-radius: 28px;
+      padding: 44px 32px;
+      text-align: center;
+      box-shadow: var(--shadow-card);
+    }
+
+    .empty-state[hidden] {
+      display: none;
+    }
+
+    .empty-illust {
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .empty-illust svg {
+      width: 92px;
+      height: 92px;
+    }
+
+    .empty-title {
+      margin: 0 0 10px;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .empty-desc {
+      margin: 0 0 24px;
+      font-size: 16px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* 卡片网格 */
+    .pet-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 336px), 1fr));
+      gap: 20px;
+    }
+
+    .pet-grid[hidden] {
+      display: none;
+    }
+
+    /* 五区神兽卡片 */
+    .pet-card {
+      background: var(--bg-surface);
+      border: 2.5px solid var(--border-warm);
+      border-radius: var(--radius-card);
+      padding: 12px 16px 14px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+      min-width: 0;
+    }
+
+    .pet-card:hover {
+      box-shadow: var(--shadow-card-hover);
+    }
+
+    .pet-card.is-selected {
+      background: var(--select-tint);
+      border-color: var(--select-border);
+      box-shadow: 0 8px 22px rgba(34, 160, 107, 0.12);
+    }
+
+    .card-top-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+      align-items: start;
+      gap: 6px;
+    }
+
+    .student-name {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.3;
+      padding-top: 6px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    /* 正上方居中圆形选择控件（>=44×44px 热区） */
+    .select-circle-btn {
+      width: 48px;
+      height: 48px;
+      padding: 0;
+      margin: -2px auto 0;
+      border: none;
+      background: transparent;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      flex: none;
+    }
+
+    .select-circle-btn:hover .select-circle-visual {
+      border-color: var(--select-green);
+      transform: scale(1.06);
+    }
+
+    .select-circle-visual {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2.5px solid #c9bba6;
+      background: #ffffff;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .select-circle-btn[aria-pressed="true"] .select-circle-visual {
+      background: var(--select-green);
+      border-color: var(--select-green);
+    }
+
+    .check-svg {
+      width: 20px;
+      height: 20px;
+      opacity: 0;
+      transform: scale(0.75);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+
+    .select-circle-btn[aria-pressed="true"] .check-svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .stats-col {
+      text-align: right;
+      font-size: 14.5px;
+      line-height: 1.42;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+      padding-top: 2px;
+    }
+
+    .stat-line {
+      white-space: nowrap;
+    }
+
+    .stat-line strong {
+      color: var(--text-main);
+      font-weight: 800;
+    }
+
+    /* 中间神兽形象展示区（点击不触发勾选） */
+    .pet-stage-area {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 186px;
+      padding: 12px 10px 10px;
+      border-radius: 16px;
+      background: radial-gradient(circle at 50% 45%, #fffdf8 0%, #f5efe3 100%);
+      border: 1px solid rgba(232, 223, 206, 0.7);
+      user-select: none;
+      cursor: default;
+    }
+
+    .pet-card.is-selected .pet-stage-area {
+      background: radial-gradient(circle at 50% 45%, #ffffff 0%, #e7f7ee 100%);
+      border-color: rgba(93, 194, 147, 0.35);
+    }
+
+    .placeholder-tag {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      font-size: 12px;
+      color: var(--text-subtle);
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid var(--border-warm);
+      border-radius: 999px;
+      padding: 1px 8px;
+      pointer-events: none;
+    }
+
+    .pet-svg-wrap {
+      width: 158px;
+      height: 142px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .pet-svg-wrap svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .stage-caption {
+      margin-top: 2px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid var(--border-warm);
+      border-radius: 999px;
+      padding: 2px 12px;
+      white-space: nowrap;
+    }
+
+    @keyframes stageGentlePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.07); }
+      100% { transform: scale(1); }
+    }
+
+    .pet-card.is-stage-changed .pet-svg-wrap {
+      animation: stageGentlePop 0.45s ease;
+    }
+
+    /* 底部左右行：左下改名，右下神兽名称 */
+    .card-bottom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 2px;
+      min-width: 0;
+    }
+
+    .btn-rename {
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-muted);
+      border-radius: 10px;
+      padding: 5px 12px;
+      min-height: 36px;
+      font-size: 14.5px;
+      font-weight: 600;
+      flex: none;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-rename:hover {
+      background: var(--bg-soft);
+      border-color: var(--text-muted);
+      color: var(--text-main);
+    }
+
+    .pet-name {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text-main);
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    /* 轻量状态提示条（替代刺眼弹窗） */
+    .gentle-toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%) translateY(16px);
+      background: var(--text-main);
+      color: #faf6ee;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(51, 42, 33, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+
+    .gentle-toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 弹层 B / C / D */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(51, 42, 33, 0.42);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    .modal-backdrop[hidden] {
+      display: none;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg-surface);
+      border: 2px solid var(--border-warm);
+      border-radius: var(--radius-modal);
+      padding: 24px 24px 22px;
+      box-shadow: var(--shadow-modal);
+    }
+
+    .modal-title {
+      margin: 0 0 18px;
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .form-field {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .form-input {
+      width: 100%;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2px solid var(--border-strong);
+      background: #fffdf9;
+      color: var(--text-main);
+      font-size: 17px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .form-input:focus {
+      border-color: var(--action-plus);
+      background: #ffffff;
+    }
+
+    .form-input.has-error {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+    }
+
+    .field-error {
+      margin: 6px 0 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--warn-text);
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      border-radius: 10px;
+      padding: 5px 10px;
+    }
+
+    .field-error[hidden] {
+      display: none;
+    }
+
+    /* 物种横向单选卡 */
+    .species-options {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .species-option {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 12px 8px 10px;
+      border-radius: 16px;
+      border: 2.5px solid var(--border-warm);
+      background: #fffdf9;
+      color: var(--text-main);
+      text-align: center;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .species-option:hover {
+      border-color: var(--border-strong);
+      background: #ffffff;
+    }
+
+    /* 绿色唯一承担选中状态 */
+    .species-option[aria-checked="true"] {
+      border-color: var(--select-border);
+      background: var(--select-tint);
+    }
+
+    .species-check {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid #c9bba6;
+      background: #ffffff;
+      display: grid;
+      place-items: center;
+    }
+
+    .species-option[aria-checked="true"] .species-check {
+      background: var(--select-green);
+      border-color: var(--select-green);
+    }
+
+    .species-check svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0;
+    }
+
+    .species-option[aria-checked="true"] .species-check svg {
+      opacity: 1;
+    }
+
+    .species-thumb {
+      width: 96px;
+      height: 84px;
+      display: grid;
+      place-items: center;
+    }
+
+    .species-thumb svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .species-name {
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .species-stage-note {
+      font-size: 12.5px;
+      color: var(--text-subtle);
+    }
+
+    .modal-hint {
+      margin: 14px 0 0;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      color: var(--text-muted);
+      font-size: 14.5px;
+    }
+
+    /* 抹除确认温柔提示卡 */
+    .erase-box {
+      padding: 14px 16px;
+      border-radius: 14px;
+      background: var(--warn-bg);
+      border: 1.5px solid var(--warn-border);
+      color: var(--text-main);
+      font-size: 16px;
+      line-height: 1.65;
+    }
+
+    .erase-list {
+      margin: 10px 0 6px;
+      padding-left: 20px;
+      color: var(--warn-text);
+      font-weight: 800;
+    }
+
+    .erase-note {
+      margin: 10px 0 0;
+      font-size: 15px;
+      color: var(--text-muted);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .btn-modal-cancel {
+      border: 2px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text-main);
+      border-radius: var(--radius-btn);
+      padding: 9px 18px;
+      min-height: 44px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .btn-modal-cancel:hover {
+      background: var(--bg-soft);
+    }
+
+    .btn-modal-confirm {
+      border: none;
+      background: var(--action-add);
+      color: #ffffff;
+      border-radius: var(--radius-btn);
+      padding: 10px 20px;
+      min-height: 44px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .btn-modal-confirm:hover {
+      background: var(--action-add-hover);
+    }
+
+    .btn-modal-confirm-erase {
+      border: 2px solid var(--warn-border);
+      background: var(--warn-text);
+      color: #ffffff;
+      border-radius: var(--radius-btn);
+      padding: 9px 20px;
+      min-height: 44px;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .btn-modal-confirm-erase:hover {
+      background: #9c4b1a;
+      border-color: #9c4b1a;
+    }
+
+    @media (max-width: 720px) {
+      .proto-inspector {
+        grid-template-columns: 1fr;
+      }
+
+      .app-header-inner {
+        padding: 10px 14px 12px;
+      }
+
+      .app-title {
+        font-size: 20px;
+      }
+
+      .main-container {
+        padding: 16px 14px 40px;
+      }
+
+      .species-options {
+        grid-template-columns: 1fr;
+      }
+
+      .species-option {
+        flex-direction: row;
+        text-align: left;
+        padding: 10px 42px 10px 10px;
+      }
+
+      .species-thumb {
+        width: 72px;
+        height: 62px;
+        flex: none;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .pet-card {
+        padding: 10px 12px 12px;
+      }
+
+      .card-top-row {
+        grid-template-columns: minmax(0, 1fr) 44px auto;
+      }
+
+      .student-name, .pet-name {
+        font-size: 17px;
+      }
+
+      .stats-col {
+        font-size: 13.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 仅用于 Stage 1 家庭审核的顶部辅助栏 -->
+  <aside class="proto-ribbon" aria-label="原型审核辅助栏">
+    <div class="proto-ribbon-inner">
+      <div class="proto-badge">
+        <span aria-hidden="true">🧪</span>
+        <span>Stage 1 交互原型（审核辅助栏 · 正式版不含此栏）</span>
+      </div>
+      <div class="proto-controls">
+        <span class="proto-label">预设场景：</span>
+        <button type="button" class="proto-chip is-active" data-preset="standard">标准线框示例 (3只)</button>
+        <button type="button" class="proto-chip" data-preset="empty">A0 空态 (0只)</button>
+        <button type="button" class="proto-chip" data-preset="high">高阶与触零边界 (3只)</button>
+        <button type="button" class="proto-chip" data-preset="scroll">多行滚动与长名 (10只)</button>
+        <button type="button" class="proto-chip" id="toggle-inspector-btn" aria-expanded="false">展开状态与数据检视</button>
+      </div>
+    </div>
+    <div class="proto-inspector" id="proto-inspector" hidden>
+      <div class="inspector-box">
+        <h3>最近操作记录（内存态，刷新即重置）</h3>
+        <ol class="action-log" id="action-log"></ol>
+      </div>
+      <div class="inspector-box">
+        <h3>当前状态快照（schemaVersion: 1 + selectedIds）</h3>
+        <pre class="json-dump" id="json-dump"></pre>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 正式应用吸顶常驻操作栏 -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <div class="header-row-top">
+        <h1 class="app-title">班级神兽小宠物</h1>
+        <button type="button" class="btn-primary-add" id="btn-add-pet">+ 添加宠物</button>
+      </div>
+      <div class="header-row-actions">
+        <div class="selection-tools">
+          <div class="selected-pill" id="selected-pill" aria-live="polite">
+            <span class="selected-dot" aria-hidden="true"></span>
+            <span id="selected-count-text">已选择 0 只</span>
+          </div>
+          <button type="button" class="btn-ghost-sm" id="btn-select-all">全选</button>
+          <button type="button" class="btn-ghost-sm" id="btn-clear-selection">清空选择</button>
+        </div>
+        <div class="score-tools">
+          <button type="button" class="btn-score-plus" id="btn-score-plus" disabled>＋ 加一分</button>
+          <button type="button" class="btn-score-minus" id="btn-score-minus" disabled>－ 扣一分</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- A0 空态 -->
+    <section class="empty-state" id="empty-state" hidden aria-label="班级暂无神兽">
+      <div class="empty-illust" aria-hidden="true" id="empty-illust"></div>
+      <h2 class="empty-title">还没有神兽小伙伴哦</h2>
+      <p class="empty-desc">
+        点击下面的按钮，为第一位学生添加专属神兽吧。<br />
+        每只新神兽都从 <strong>经验 0 (0/10)</strong>、<strong>0 级</strong>、<strong>0 枚徽章</strong> 起步。
+      </p>
+      <button type="button" class="btn-primary-add" id="btn-empty-add">+ 添加宠物</button>
+    </section>
+
+    <!-- A 班级首页卡片网格 -->
+    <section class="pet-grid" id="pet-grid" aria-label="班级神兽卡片列表"></section>
+  </main>
+
+  <!-- B 新增宠物弹层 -->
+  <div class="modal-backdrop" id="modal-add" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
+      <h2 class="modal-title" id="modal-add-title">添加宠物</h2>
+      <form id="form-add" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="add-student-name">学生姓名</label>
+          <input class="form-input" id="add-student-name" type="text" placeholder="例如：小朋友丁（测试请用虚构姓名）" autocomplete="off" />
+          <p class="field-error" id="add-student-error" hidden></p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="add-pet-name">宠物姓名</label>
+          <input class="form-input" id="add-pet-name" type="text" placeholder="例如：奶糖" autocomplete="off" />
+          <p class="field-error" id="add-pet-error" hidden></p>
+        </div>
+        <div class="form-field">
+          <span class="form-label" id="species-group-label">选择神兽（第 1 阶段预览）</span>
+          <div class="species-options" role="radiogroup" aria-labelledby="species-group-label" id="species-options"></div>
+        </div>
+        <p class="modal-hint">新建神兽初始为：经验 0 (0/10)、等级 0、徽章 0，默认不勾选；允许重名与多人选同一种神兽。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-modal-cancel" data-close-modal="add">取消</button>
+          <button type="submit" class="btn-modal-confirm">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- C 改名弹层 -->
+  <div class="modal-backdrop" id="modal-rename" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-rename-title">
+      <h2 class="modal-title" id="modal-rename-title">修改姓名</h2>
+      <form id="form-rename" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="rename-student-name">学生姓名</label>
+          <input class="form-input" id="rename-student-name" type="text" autocomplete="off" />
+          <p class="field-error" id="rename-student-error" hidden></p>
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="rename-pet-name">宠物姓名</label>
+          <input class="form-input" id="rename-pet-name" type="text" autocomplete="off" />
+          <p class="field-error" id="rename-pet-error" hidden></p>
+        </div>
+        <p class="modal-hint">修改姓名不会改变神兽物种、经验、等级、徽章、成长阶段或卡片顺序。</p>
+        <div class="modal-actions">
+          <button type="button" class="btn-modal-cancel" data-close-modal="rename">取消</button>
+          <button type="submit" class="btn-modal-confirm">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- D 0 经验抹除确认弹层 -->
+  <div class="modal-backdrop" id="modal-erase" hidden>
+    <div class="modal-dialog" role="alertdialog" aria-modal="true" aria-labelledby="modal-erase-title" aria-describedby="modal-erase-desc">
+      <h2 class="modal-title" id="modal-erase-title">确认移除 0 经验神兽记录？</h2>
+      <div class="erase-box" id="modal-erase-desc">
+        <div>以下宠物的经验已经为 <strong>0</strong>，继续扣分将移除它们的记录：</div>
+        <ul class="erase-list" id="erase-list"></ul>
+        <p class="erase-note" id="erase-other-note" hidden></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-modal-cancel" id="btn-erase-cancel">取消</button>
+        <button type="button" class="btn-modal-confirm-erase" id="btn-erase-confirm">确认扣分并移除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="gentle-toast" id="gentle-toast" role="status" aria-live="polite"></div>
+
+  <!-- 独立纯函数领域模块：零 DOM 依赖，后续可直接抽离至 Stage 3 -->
+  <script id="domain-module">
+    (function (root) {
+      "use strict";
+
+      const PET_CATALOG = Object.freeze([
+        Object.freeze({
+          speciesId: "white_tiger",
+          name: "白虎",
+          stages: Object.freeze([
+            Object.freeze({ minLevel: 0, stageNumber: 1, label: "新生小白虎", asset: "tiger_01.png" }),
+            Object.freeze({ minLevel: 1, stageNumber: 2, label: "活泼小白虎", asset: "tiger_02.png" }),
+            Object.freeze({ minLevel: 2, stageNumber: 3, label: "幼年白虎", asset: "tiger_03.png" })
+          ])
+        }),
+        Object.freeze({
+          speciesId: "nine_tailed_fox",
+          name: "九尾狐",
+          stages: Object.freeze([
+            Object.freeze({ minLevel: 0, stageNumber: 1, label: "一尾小狐", asset: "fox_01.png" }),
+            Object.freeze({ minLevel: 1, stageNumber: 2, label: "二尾小狐", asset: "fox_02.png" }),
+            Object.freeze({ minLevel: 2, stageNumber: 3, label: "三尾幼狐", asset: "fox_03.png" })
+          ])
+        }),
+        Object.freeze({
+          speciesId: "golden_dragon",
+          name: "原创金龙",
+          stages: Object.freeze([
+            Object.freeze({ minLevel: 0, stageNumber: 1, label: "金龙蛋", asset: "dragon_01.png" }),
+            Object.freeze({ minLevel: 1, stageNumber: 2, label: "破壳小金龙", asset: "dragon_02.png" }),
+            Object.freeze({ minLevel: 2, stageNumber: 3, label: "幼年金龙", asset: "dragon_03.png" })
+          ])
+        })
+      ]);
+
+      function assertNonNegativeInt(xp) {
+        if (!Number.isInteger(xp) || xp < 0) {
+          throw new Error("经验值必须为非负整数，当前收到：" + String(xp));
+        }
+      }
+
+      function calcLevel(xp) {
+        assertNonNegativeInt(xp);
+        return Math.floor(xp / 10);
+      }
+
+      function calcProgress(xp) {
+        assertNonNegativeInt(xp);
+        return xp % 10;
+      }
+
+      function calcBadgesP0(xp) {
+        return calcLevel(xp) * 5;
+      }
+
+      function findSpecies(speciesId, catalog) {
+        const list = catalog || PET_CATALOG;
+        const species = list.find(function (item) {
+          return item.speciesId === speciesId;
+        });
+        if (!species) {
+          throw new Error("未知物种：" + String(speciesId));
+        }
+        return species;
+      }
+
+      function resolveStage(speciesId, level, catalog) {
+        assertNonNegativeInt(level);
+        const species = findSpecies(speciesId, catalog);
+        let chosen = null;
+        for (let i = 0; i < species.stages.length; i += 1) {
+          const candidate = species.stages[i];
+          if (candidate.minLevel <= level) {
+            if (!chosen || candidate.minLevel > chosen.minLevel) {
+              chosen = candidate;
+            }
+          }
+        }
+        if (!chosen) {
+          throw new Error("物种缺少可用的成长阶段配置：" + speciesId);
+        }
+        return chosen;
+      }
+
+      function derivePetView(pet, catalog) {
+        const species = findSpecies(pet.speciesId, catalog);
+        const level = calcLevel(pet.xp);
+        const progress = calcProgress(pet.xp);
+        const badges = calcBadgesP0(pet.xp);
+        const stage = resolveStage(pet.speciesId, level, catalog);
+        return {
+          id: pet.id,
+          studentName: pet.studentName,
+          petName: pet.petName,
+          speciesId: pet.speciesId,
+          xp: pet.xp,
+          speciesName: species.name,
+          level: level,
+          progress: progress,
+          badges: badges,
+          stage: stage
+        };
+      }
+
+      function validateNames(studentName, petName) {
+        const trimmedStudent = typeof studentName === "string" ? studentName.trim() : "";
+        const trimmedPet = typeof petName === "string" ? petName.trim() : "";
+        const errors = {};
+        if (!trimmedStudent) {
+          errors.studentName = "请填写学生姓名（不能只填空格）";
+        }
+        if (!trimmedPet) {
+          errors.petName = "请填写宠物姓名（不能只填空格）";
+        }
+        return {
+          ok: !errors.studentName && !errors.petName,
+          studentName: trimmedStudent,
+          petName: trimmedPet,
+          errors: errors
+        };
+      }
+
+      function addPet(store, input, idGenerator, catalog) {
+        const check = validateNames(input && input.studentName, input && input.petName);
+        if (!check.ok) {
+          return { ok: false, errors: check.errors };
+        }
+        const species = findSpecies(input.speciesId, catalog);
+        const rawId = typeof idGenerator === "function" ? idGenerator() : ("pet-" + String(Date.now()));
+        const existingIds = new Set(store.pets.map(function (p) { return p.id; }));
+        if (!rawId || existingIds.has(rawId)) {
+          throw new Error("生成的宠物 ID 无效或重复：" + String(rawId));
+        }
+        const newPet = {
+          id: rawId,
+          studentName: check.studentName,
+          petName: check.petName,
+          speciesId: species.speciesId,
+          xp: 0
+        };
+        return {
+          ok: true,
+          pet: newPet,
+          nextStore: {
+            schemaVersion: 1,
+            pets: store.pets.concat([newPet])
+          }
+        };
+      }
+
+      function renamePet(store, petId, input) {
+        const check = validateNames(input && input.studentName, input && input.petName);
+        if (!check.ok) {
+          return { ok: false, errors: check.errors };
+        }
+        let updatedPet = null;
+        const nextPets = store.pets.map(function (pet) {
+          if (pet.id !== petId) {
+            return pet;
+          }
+          updatedPet = {
+            id: pet.id,
+            studentName: check.studentName,
+            petName: check.petName,
+            speciesId: pet.speciesId,
+            xp: pet.xp
+          };
+          return updatedPet;
+        });
+        if (!updatedPet) {
+          return { ok: false, errors: { form: "未找到对应的神兽记录" } };
+        }
+        return {
+          ok: true,
+          pet: updatedPet,
+          nextStore: {
+            schemaVersion: 1,
+            pets: nextPets
+          }
+        };
+      }
+
+      function normalizeSelectionSnapshot(store, selectedIds) {
+        const selectedSet = new Set(Array.isArray(selectedIds) ? selectedIds : Array.from(selectedIds || []));
+        return store.pets
+          .filter(function (pet) { return selectedSet.has(pet.id); })
+          .map(function (pet) { return pet.id; });
+      }
+
+      function prepareBatchScore(store, selectedIds, delta, catalog) {
+        if (delta !== 1 && delta !== -1) {
+          throw new Error("delta 只能为 +1 或 -1");
+        }
+        const snapshotIds = normalizeSelectionSnapshot(store, selectedIds);
+        if (snapshotIds.length === 0) {
+          return { status: "noop" };
+        }
+        const snapshotSet = new Set(snapshotIds);
+
+        if (delta === -1) {
+          const toErase = [];
+          const otherSelectedIds = [];
+          for (let i = 0; i < store.pets.length; i += 1) {
+            const pet = store.pets[i];
+            if (!snapshotSet.has(pet.id)) {
+              continue;
+            }
+            if (pet.xp + delta < 0) {
+              toErase.push({
+                id: pet.id,
+                studentName: pet.studentName,
+                petName: pet.petName,
+                speciesId: pet.speciesId,
+                xp: pet.xp
+              });
+            } else {
+              otherSelectedIds.push(pet.id);
+            }
+          }
+          if (toErase.length > 0) {
+            return {
+              status: "needs_confirm",
+              toErase: toErase,
+              otherSelectedIds: otherSelectedIds,
+              snapshotIds: snapshotIds
+            };
+          }
+        }
+
+        const changes = [];
+        const nextPets = store.pets.map(function (pet) {
+          if (!snapshotSet.has(pet.id)) {
+            return pet;
+          }
+          const nextXp = pet.xp + delta;
+          assertNonNegativeInt(nextXp);
+          const beforeLevel = calcLevel(pet.xp);
+          const afterLevel = calcLevel(nextXp);
+          const beforeStage = resolveStage(pet.speciesId, beforeLevel, catalog);
+          const afterStage = resolveStage(pet.speciesId, afterLevel, catalog);
+          changes.push({
+            id: pet.id,
+            studentName: pet.studentName,
+            petName: pet.petName,
+            fromXp: pet.xp,
+            toXp: nextXp,
+            fromLevel: beforeLevel,
+            toLevel: afterLevel,
+            stageChanged: beforeStage.stageNumber !== afterStage.stageNumber,
+            toStageNumber: afterStage.stageNumber,
+            toStageLabel: afterStage.label
+          });
+          return {
+            id: pet.id,
+            studentName: pet.studentName,
+            petName: pet.petName,
+            speciesId: pet.speciesId,
+            xp: nextXp
+          };
+        });
+
+        return {
+          status: "applied",
+          nextStore: {
+            schemaVersion: 1,
+            pets: nextPets
+          },
+          nextSelectedIds: snapshotIds.slice(),
+          changes: changes
+        };
+      }
+
+      function commitBatchEraseAndScore(store, snapshotSelectedIds, catalog) {
+        const snapshotIds = normalizeSelectionSnapshot(store, snapshotSelectedIds);
+        if (snapshotIds.length === 0) {
+          return { status: "noop" };
+        }
+        const snapshotSet = new Set(snapshotIds);
+        const erasedPets = [];
+        const changes = [];
+        const nextPets = [];
+        const nextSelectedIds = [];
+
+        for (let i = 0; i < store.pets.length; i += 1) {
+          const pet = store.pets[i];
+          if (!snapshotSet.has(pet.id)) {
+            nextPets.push(pet);
+            continue;
+          }
+          if (pet.xp === 0) {
+            erasedPets.push({
+              id: pet.id,
+              studentName: pet.studentName,
+              petName: pet.petName,
+              speciesId: pet.speciesId,
+              xp: 0
+            });
+            continue;
+          }
+          const nextXp = pet.xp - 1;
+          assertNonNegativeInt(nextXp);
+          const beforeLevel = calcLevel(pet.xp);
+          const afterLevel = calcLevel(nextXp);
+          const beforeStage = resolveStage(pet.speciesId, beforeLevel, catalog);
+          const afterStage = resolveStage(pet.speciesId, afterLevel, catalog);
+          const updated = {
+            id: pet.id,
+            studentName: pet.studentName,
+            petName: pet.petName,
+            speciesId: pet.speciesId,
+            xp: nextXp
+          };
+          nextPets.push(updated);
+          nextSelectedIds.push(pet.id);
+          changes.push({
+            id: pet.id,
+            studentName: pet.studentName,
+            petName: pet.petName,
+            fromXp: pet.xp,
+            toXp: nextXp,
+            fromLevel: beforeLevel,
+            toLevel: afterLevel,
+            stageChanged: beforeStage.stageNumber !== afterStage.stageNumber,
+            toStageNumber: afterStage.stageNumber,
+            toStageLabel: afterStage.label
+          });
+        }
+
+        return {
+          status: "applied",
+          nextStore: {
+            schemaVersion: 1,
+            pets: nextPets
+          },
+          nextSelectedIds: nextSelectedIds,
+          erasedPets: erasedPets,
+          changes: changes
+        };
+      }
+
+      root.MythPalsDomain = Object.freeze({
+        PET_CATALOG: PET_CATALOG,
+        calcLevel: calcLevel,
+        calcProgress: calcProgress,
+        calcBadgesP0: calcBadgesP0,
+        resolveStage: resolveStage,
+        derivePetView: derivePetView,
+        validateNames: validateNames,
+        addPet: addPet,
+        renamePet: renamePet,
+        prepareBatchScore: prepareBatchScore,
+        commitBatchEraseAndScore: commitBatchEraseAndScore
+      });
+    })(globalThis);
+  </script>
+
+  <!-- 占位 SVG 绘制与原型界面控制（薄壳） -->
+  <script>
+    (function () {
+      "use strict";
+
+      const Domain = globalThis.MythPalsDomain;
+
+      /* ---------------------------------------------------
+       * 9 个原创占位 SVG（仅用于 Stage 1 低保真原型）
+       * - 白虎：纯白配灰黑纹，无蛋，圆润软萌
+       * - 九尾狐：暖杏橙配奶油白尾尖，1 -> 2 -> 3 条清晰可数尾巴
+       * - 原创金龙：金为主、红点缀；蛋 -> 破壳露出短圆小尾巴 -> 长尾幼年中式长龙（无西式翅膀）
+       * --------------------------------------------------- */
+      function renderPetSvg(speciesId, stageNumber) {
+        if (speciesId === "white_tiger") {
+          if (stageNumber === 1) {
+            return `
+              <svg viewBox="0 0 180 150" role="img" aria-label="白虎第1阶段占位图：新生小白虎">
+                <ellipse cx="90" cy="129" rx="44" ry="10" fill="#E6DDCC" />
+                <!-- 小短圆尾 -->
+                <path d="M122 108 C142 104, 146 92, 136 86 C130 83, 127 92, 118 98" fill="#FFFFFF" stroke="#4F5864" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M135 90 L139 95 M129 96 L133 102" stroke="#5A6470" stroke-width="3" stroke-linecap="round"/>
+                <!-- 乖巧坐卧小身体 -->
+                <ellipse cx="92" cy="103" rx="34" ry="25" fill="#FFFFFF" stroke="#4F5864" stroke-width="3"/>
+                <path d="M112 92 L120 96 M114 103 L123 105 M68 95 L61 98 M66 105 L59 108" stroke="#5A6470" stroke-width="3.2" stroke-linecap="round"/>
+                <!-- 前小圆爪（爪甲不尖） -->
+                <ellipse cx="75" cy="123" rx="11" ry="8" fill="#FFFFFF" stroke="#4F5864" stroke-width="2.8"/>
+                <ellipse cx="105" cy="123" rx="11" ry="8" fill="#FFFFFF" stroke="#4F5864" stroke-width="2.8"/>
+                <!-- 大圆脑袋与小耳 -->
+                <circle cx="62" cy="46" r="11" fill="#FFFFFF" stroke="#4F5864" stroke-width="3"/>
+                <circle cx="62" cy="47" r="5.5" fill="#F2D7D5"/>
+                <circle cx="114" cy="46" r="11" fill="#FFFFFF" stroke="#4F5864" stroke-width="3"/>
+                <circle cx="114" cy="47" r="5.5" fill="#F2D7D5"/>
+                <ellipse cx="88" cy="70" rx="36" ry="30" fill="#FFFFFF" stroke="#4F5864" stroke-width="3"/>
+                <!-- 柔和灰黑虎纹 -->
+                <path d="M88 45 L88 55 M79 48 L82 54 M97 48 L94 54" stroke="#5A6470" stroke-width="3.2" stroke-linecap="round"/>
+                <path d="M55 68 L64 70 M56 76 L63 77 M121 68 L112 70 M120 76 L113 77" stroke="#5A6470" stroke-width="3" stroke-linecap="round"/>
+                <!-- 大而有神的眼睛与开心表情 -->
+                <circle cx="75" cy="69" r="5.6" fill="#323842"/>
+                <circle cx="73.2" cy="67.2" r="2" fill="#FFFFFF"/>
+                <circle cx="101" cy="69" r="5.6" fill="#323842"/>
+                <circle cx="99.2" cy="67.2" r="2" fill="#FFFFFF"/>
+                <ellipse cx="66" cy="79" rx="5.5" ry="3.2" fill="#F6C8C4" opacity="0.8"/>
+                <ellipse cx="110" cy="79" rx="5.5" ry="3.2" fill="#F6C8C4" opacity="0.8"/>
+                <ellipse cx="88" cy="76" rx="4.2" ry="3" fill="#E99A96"/>
+                <path d="M81 82 Q88 88 95 82" fill="none" stroke="#4F5864" stroke-width="2.5" stroke-linecap="round"/>
+              </svg>
+            `;
+          }
+          if (stageNumber === 2) {
+            return `
+              <svg viewBox="0 0 180 150" role="img" aria-label="白虎第2阶段占位图：活泼小白虎">
+                <ellipse cx="90" cy="133" rx="48" ry="9" fill="#E6DDCC" />
+                <!-- 更活泼翘起的虎尾 -->
+                <path d="M122 104 C146 96, 152 74, 141 62 C136 57, 130 64, 133 74 C135 84, 128 92, 118 96" fill="#FFFFFF" stroke="#454E5A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M137 66 L142 70 M135 78 L143 81 M128 90 L134 95" stroke="#495361" stroke-width="3.2" stroke-linecap="round"/>
+                <!-- 稍长大的身体 -->
+                <ellipse cx="91" cy="100" rx="34" ry="27" fill="#FFFFFF" stroke="#454E5A" stroke-width="3"/>
+                <path d="M62 94 L72 96 M60 104 L71 105 M120 93 L109 96 M121 104 L110 105" stroke="#495361" stroke-width="3.5" stroke-linecap="round"/>
+                <!-- 小圆爪微抬活泼感 -->
+                <ellipse cx="67" cy="121" rx="11" ry="10" fill="#FFFFFF" stroke="#454E5A" stroke-width="2.8"/>
+                <ellipse cx="109" cy="125" rx="11" ry="8.5" fill="#FFFFFF" stroke="#454E5A" stroke-width="2.8"/>
+                <ellipse cx="88" cy="125" rx="10" ry="8" fill="#FFFFFF" stroke="#454E5A" stroke-width="2.8"/>
+                <!-- 脑袋与耳朵 -->
+                <circle cx="58" cy="37" r="12" fill="#FFFFFF" stroke="#454E5A" stroke-width="3"/>
+                <circle cx="58" cy="38" r="6" fill="#F2D7D5"/>
+                <circle cx="116" cy="37" r="12" fill="#FFFFFF" stroke="#454E5A" stroke-width="3"/>
+                <circle cx="116" cy="38" r="6" fill="#F2D7D5"/>
+                <ellipse cx="87" cy="61" rx="37" ry="30" fill="#FFFFFF" stroke="#454E5A" stroke-width="3"/>
+                <!-- 更清晰的额纹 -->
+                <path d="M77 41 L97 41 M79 47 L95 47 M87 37 L87 53" stroke="#495361" stroke-width="3" stroke-linecap="round"/>
+                <path d="M52 58 L63 61 M53 67 L62 69 M122 58 L111 61 M121 67 L112 69" stroke="#495361" stroke-width="3.2" stroke-linecap="round"/>
+                <circle cx="74" cy="61" r="5.8" fill="#2F353F"/>
+                <circle cx="72.2" cy="59" r="2.2" fill="#FFFFFF"/>
+                <circle cx="100" cy="61" r="5.8" fill="#2F353F"/>
+                <circle cx="98.2" cy="59" r="2.2" fill="#FFFFFF"/>
+                <ellipse cx="64" cy="71" rx="5.8" ry="3.2" fill="#F6C8C4" opacity="0.8"/>
+                <ellipse cx="110" cy="71" rx="5.8" ry="3.2" fill="#F6C8C4" opacity="0.8"/>
+                <ellipse cx="87" cy="68" rx="4.4" ry="3.2" fill="#E99A96"/>
+                <path d="M79 74 Q87 82 95 74" fill="none" stroke="#454E5A" stroke-width="2.6" stroke-linecap="round"/>
+                <path d="M40 44 L44 37 M136 46 L140 39" stroke="#D8A74C" stroke-width="2.5" stroke-linecap="round"/>
+              </svg>
+            `;
+          }
+          return `
+            <svg viewBox="0 0 180 150" role="img" aria-label="白虎第3阶段占位图：幼年白虎">
+              <!-- 柔和神兽祥云光晕 -->
+              <path d="M36 96 C26 96, 24 84, 34 82 C36 74, 48 73, 52 80" fill="none" stroke="#D8C8B2" stroke-width="3" stroke-linecap="round"/>
+              <path d="M144 50 C154 50, 156 38, 146 36 C144 29, 134 29, 130 35" fill="none" stroke="#D8C8B2" stroke-width="3" stroke-linecap="round"/>
+              <ellipse cx="90" cy="134" rx="50" ry="9" fill="#E4DAC6" />
+              <!-- 挺拔长尾 -->
+              <path d="M120 100 C148 92, 158 64, 145 48 C138 41, 130 48, 134 58 C139 72, 130 88, 114 93" fill="#FFFFFF" stroke="#39414D" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M139 51 L145 55 M138 64 L146 66 M132 78 L140 81 M124 89 L130 94" stroke="#3D4654" stroke-width="3.4" stroke-linecap="round"/>
+              <!-- 挺拔幼年白虎身姿 -->
+              <path d="M62 82 C58 106, 62 128, 72 130 L108 130 C118 128, 122 106, 118 82 Z" fill="#FFFFFF" stroke="#39414D" stroke-width="3" stroke-linejoin="round"/>
+              <!-- 蓬松胸领毛 -->
+              <path d="M66 80 L76 92 L83 84 L90 95 L97 84 L104 92 L114 80" fill="#FFFFFF" stroke="#39414D" stroke-width="2.6" stroke-linejoin="round"/>
+              <!-- 清晰虎纹 -->
+              <path d="M61 98 L73 101 M62 109 L72 111 M119 98 L107 101 M118 109 L108 111" stroke="#3D4654" stroke-width="3.6" stroke-linecap="round"/>
+              <ellipse cx="73" cy="128" rx="11.5" ry="7.5" fill="#FFFFFF" stroke="#39414D" stroke-width="2.8"/>
+              <ellipse cx="107" cy="128" rx="11.5" ry="7.5" fill="#FFFFFF" stroke="#39414D" stroke-width="2.8"/>
+              <!-- 脑袋与耳朵 -->
+              <path d="M53 45 L49 24 L69 34 Z" fill="#FFFFFF" stroke="#39414D" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M56 41 L54 30 L64 36 Z" fill="#F2D7D5"/>
+              <path d="M127 45 L131 24 L111 34 Z" fill="#FFFFFF" stroke="#39414D" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M124 41 L126 30 L116 36 Z" fill="#F2D7D5"/>
+              <ellipse cx="90" cy="56" rx="38" ry="30" fill="#FFFFFF" stroke="#39414D" stroke-width="3"/>
+              <!-- 醒目“王”字额纹（幼年神兽感） -->
+              <path d="M79 34 L101 34 M81 40 L99 40 M79 46 L101 46 M90 34 L90 46" stroke="#3D4654" stroke-width="3" stroke-linecap="round"/>
+              <path d="M54 55 L66 57 M55 64 L64 65 M126 55 L114 57 M125 64 L116 65" stroke="#3D4654" stroke-width="3.4" stroke-linecap="round"/>
+              <circle cx="76" cy="57" r="5.6" fill="#2A313C"/>
+              <circle cx="74.2" cy="55" r="2.2" fill="#FFFFFF"/>
+              <circle cx="104" cy="57" r="5.6" fill="#2A313C"/>
+              <circle cx="102.2" cy="55" r="2.2" fill="#FFFFFF"/>
+              <ellipse cx="66" cy="67" rx="5.5" ry="3" fill="#F6C8C4" opacity="0.72"/>
+              <ellipse cx="114" cy="67" rx="5.5" ry="3" fill="#F6C8C4" opacity="0.72"/>
+              <ellipse cx="90" cy="64" rx="4.4" ry="3" fill="#E99A96"/>
+              <path d="M82 70 Q90 77 98 70" fill="none" stroke="#39414D" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          `;
+        }
+
+        if (speciesId === "nine_tailed_fox") {
+          if (stageNumber === 1) {
+            return `
+              <svg viewBox="0 0 180 150" role="img" aria-label="九尾狐第1阶段占位图：1尾暖杏橙小狐">
+                <ellipse cx="86" cy="131" rx="44" ry="9" fill="#EADBC8" />
+                <!-- 清晰 1 条蓬松尾巴（暖杏橙 + 奶油白尾尖） -->
+                <path d="M108 108 C142 110, 158 84, 146 60 C138 46, 120 62, 118 82 C116 94, 110 100, 102 103 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M146 60 C138 46, 124 58, 124 72 C130 69, 136 74, 141 72 C145 70, 148 64, 146 60 Z" fill="#FFF8EC"/>
+                <!-- 小身体 -->
+                <ellipse cx="82" cy="105" rx="28" ry="23" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+                <ellipse cx="82" cy="105" rx="16" ry="15" fill="#FFF8EC"/>
+                <ellipse cx="70" cy="124" rx="9" ry="7" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+                <ellipse cx="94" cy="124" rx="9" ry="7" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+                <!-- 小耳 -->
+                <path d="M56 54 L46 28 L72 44 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M57 48 L52 34 L66 44 Z" fill="#FFF8EC"/>
+                <path d="M108 54 L118 28 L92 44 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M107 48 L112 34 L98 44 Z" fill="#FFF8EC"/>
+                <!-- 圆脸 -->
+                <ellipse cx="82" cy="68" rx="33" ry="27" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+                <path d="M50 72 Q65 92 82 92 Q99 92 114 72 Q100 68 82 78 Q64 68 50 72 Z" fill="#FFF8EC"/>
+                <circle cx="70" cy="66" r="5.3" fill="#3B2A1E"/>
+                <circle cx="68.3" cy="64.2" r="2" fill="#FFFFFF"/>
+                <circle cx="94" cy="66" r="5.3" fill="#3B2A1E"/>
+                <circle cx="92.3" cy="64.2" r="2" fill="#FFFFFF"/>
+                <ellipse cx="60" cy="76" rx="5" ry="3" fill="#F5BCA9" opacity="0.8"/>
+                <ellipse cx="104" cy="76" rx="5" ry="3" fill="#F5BCA9" opacity="0.8"/>
+                <ellipse cx="82" cy="74" rx="4" ry="2.8" fill="#6E3B1D"/>
+                <path d="M76 80 Q82 85 88 80" fill="none" stroke="#6E3B1D" stroke-width="2.4" stroke-linecap="round"/>
+              </svg>
+            `;
+          }
+          if (stageNumber === 2) {
+            return `
+              <svg viewBox="0 0 180 150" role="img" aria-label="九尾狐第2阶段占位图：2尾暖杏橙小狐">
+                <ellipse cx="90" cy="133" rx="48" ry="9" fill="#EADBC8" />
+                <!-- 清晰可数的 2 条分开的蓬松尾巴 -->
+                <path d="M76 105 C44 106, 20 82, 26 54 C30 38, 48 48, 56 68 C62 84, 68 95, 78 98 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="2.8" stroke-linejoin="round"/>
+                <path d="M26 54 C30 38, 44 46, 48 59 C41 58, 36 63, 30 62 C27 61, 25 57, 26 54 Z" fill="#FFF8EC"/>
+                <path d="M104 105 C136 106, 160 82, 154 54 C150 38, 132 48, 124 68 C118 84, 112 95, 102 98 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="2.8" stroke-linejoin="round"/>
+                <path d="M154 54 C150 38, 136 46, 132 59 C139 58, 144 63, 150 62 C153 61, 155 57, 154 54 Z" fill="#FFF8EC"/>
+                <!-- 身体 -->
+                <ellipse cx="90" cy="102" rx="29" ry="25" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+                <ellipse cx="90" cy="102" rx="17" ry="16" fill="#FFF8EC"/>
+                <ellipse cx="77" cy="124" rx="9.5" ry="7.5" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+                <ellipse cx="103" cy="124" rx="9.5" ry="7.5" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+                <!-- 耳朵 -->
+                <path d="M62 49 L52 20 L80 39 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M63 43 L58 27 L73 39 Z" fill="#FFF8EC"/>
+                <path d="M118 49 L128 20 L100 39 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M117 43 L122 27 L107 39 Z" fill="#FFF8EC"/>
+                <!-- 脸 -->
+                <ellipse cx="90" cy="64" rx="34" ry="28" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+                <path d="M57 68 Q72 89 90 89 Q108 89 123 68 Q108 63 90 74 Q72 63 57 68 Z" fill="#FFF8EC"/>
+                <circle cx="77" cy="61" r="5.5" fill="#3B2A1E"/>
+                <circle cx="75.3" cy="59.2" r="2.1" fill="#FFFFFF"/>
+                <circle cx="103" cy="61" r="5.5" fill="#3B2A1E"/>
+                <circle cx="101.3" cy="59.2" r="2.1" fill="#FFFFFF"/>
+                <ellipse cx="67" cy="72" rx="5.2" ry="3" fill="#F5BCA9" opacity="0.82"/>
+                <ellipse cx="113" cy="72" rx="5.2" ry="3" fill="#F5BCA9" opacity="0.82"/>
+                <ellipse cx="90" cy="70" rx="4.2" ry="2.9" fill="#6E3B1D"/>
+                <path d="M83 76 Q90 82 97 76" fill="none" stroke="#6E3B1D" stroke-width="2.5" stroke-linecap="round"/>
+              </svg>
+            `;
+          }
+          return `
+            <svg viewBox="0 0 180 150" role="img" aria-label="九尾狐第3阶段占位图：3尾暖杏橙幼狐">
+              <ellipse cx="90" cy="135" rx="50" ry="8.5" fill="#EADBC8" />
+              <!-- 清晰可数的 3 条分开的蓬松大尾巴（左 / 中后 / 右） -->
+              <path d="M78 106 C38 110, 12 88, 17 58 C21 40, 42 48, 52 70 C59 86, 66 96, 78 99 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="2.8" stroke-linejoin="round"/>
+              <path d="M17 58 C21 40, 38 47, 42 62 C35 60, 29 66, 22 65 C18 64, 16 61, 17 58 Z" fill="#FFF8EC"/>
+              <path d="M86 86 C70 50, 74 16, 90 11 C106 16, 110 50, 94 86 Z" fill="#EB8B38" stroke="#8C4F20" stroke-width="2.8" stroke-linejoin="round"/>
+              <path d="M90 11 C99 14, 103 26, 103 34 C97 30, 93 36, 90 32 C87 36, 83 30, 77 34 C77 26, 81 14, 90 11 Z" fill="#FFF8EC"/>
+              <path d="M102 106 C142 110, 168 88, 163 58 C159 40, 138 48, 128 70 C121 86, 114 96, 102 99 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="2.8" stroke-linejoin="round"/>
+              <path d="M163 58 C159 40, 142 47, 138 62 C145 60, 151 66, 158 65 C162 64, 164 61, 163 58 Z" fill="#FFF8EC"/>
+              <!-- 幼年狐身 -->
+              <ellipse cx="90" cy="105" rx="28" ry="25" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+              <path d="M72 92 L80 103 L90 95 L100 103 L108 92 C110 112, 102 126, 90 126 C78 126, 70 112, 72 92 Z" fill="#FFF8EC"/>
+              <ellipse cx="77" cy="126" rx="9.5" ry="7.2" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+              <ellipse cx="103" cy="126" rx="9.5" ry="7.2" fill="#FFF8EC" stroke="#8C4F20" stroke-width="2.6"/>
+              <!-- 耳朵 -->
+              <path d="M62 56 L51 28 L79 45 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M63 50 L57 35 L72 45 Z" fill="#FFF8EC"/>
+              <path d="M118 56 L129 28 L101 45 Z" fill="#F2994A" stroke="#8C4F20" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M117 50 L123 35 L108 45 Z" fill="#FFF8EC"/>
+              <!-- 灵动圆脸 -->
+              <ellipse cx="90" cy="70" rx="33" ry="26" fill="#F2994A" stroke="#8C4F20" stroke-width="3"/>
+              <path d="M58 74 Q72 94 90 94 Q108 94 122 74 Q108 69 90 79 Q72 69 58 74 Z" fill="#FFF8EC"/>
+              <circle cx="77" cy="67" r="5.3" fill="#3B2A1E"/>
+              <circle cx="75.3" cy="65.2" r="2.1" fill="#FFFFFF"/>
+              <circle cx="103" cy="67" r="5.3" fill="#3B2A1E"/>
+              <circle cx="101.3" cy="65.2" r="2.1" fill="#FFFFFF"/>
+              <ellipse cx="67" cy="77" rx="5.2" ry="3" fill="#F5BCA9" opacity="0.8"/>
+              <ellipse cx="113" cy="77" rx="5.2" ry="3" fill="#F5BCA9" opacity="0.8"/>
+              <ellipse cx="90" cy="75" rx="4.1" ry="2.8" fill="#6E3B1D"/>
+              <path d="M83 81 Q90 87 97 81" fill="none" stroke="#6E3B1D" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          `;
+        }
+
+        // golden_dragon（原创中式金龙：蛋 -> 破壳露出短圆尾 -> 长尾幼年中式长龙，绝无西式翅膀）
+        if (stageNumber === 1) {
+          return `
+            <svg viewBox="0 0 180 150" role="img" aria-label="原创金龙第1阶段占位图：金红云纹龙蛋">
+              <ellipse cx="90" cy="130" rx="42" ry="9" fill="#E8DCC4" />
+              <!-- 温暖生命感微光 -->
+              <circle cx="90" cy="76" r="56" fill="#FCEAB3" opacity="0.45"/>
+              <!-- 金色为主椭圆龙蛋 -->
+              <path d="M90 22 C122 22, 134 62, 134 90 C134 114, 115 129, 90 129 C65 129, 46 114, 46 90 C46 62, 58 22, 90 22 Z" fill="#F5C43D" stroke="#9E6212" stroke-width="3.2"/>
+              <path d="M74 36 C63 50, 57 70, 58 88" fill="none" stroke="#FFF2BE" stroke-width="5.5" stroke-linecap="round" opacity="0.7"/>
+              <!-- 少量温润红色云纹点缀 -->
+              <path d="M62 84 C66 74, 80 74, 82 82 C90 79, 95 89, 86 94 C77 99, 60 95, 62 84 Z" fill="#C94A38" opacity="0.88"/>
+              <path d="M98 58 C102 50, 114 50, 115 58 C122 57, 123 66, 116 69 C108 72, 96 67, 98 58 Z" fill="#C94A38" opacity="0.85"/>
+              <path d="M88 106 C94 100, 108 101, 109 109 C104 115, 92 115, 88 106 Z" fill="#C94A38" opacity="0.82"/>
+              <!-- 小星光 -->
+              <path d="M136 34 L138 41 L145 43 L138 45 L136 52 L134 45 L127 43 L134 41 Z" fill="#F0B12B"/>
+              <circle cx="44" cy="48" r="4" fill="#F0B12B" opacity="0.8"/>
+            </svg>
+          `;
+        }
+        if (stageNumber === 2) {
+          return `
+            <svg viewBox="0 0 180 150" role="img" aria-label="原创金龙第2阶段占位图：破壳小金龙露出短圆尾">
+              <ellipse cx="92" cy="133" rx="54" ry="8.5" fill="#E8DCC4" />
+              <!-- 左侧碎裂的金红蛋壳（小金龙已走出旁侧，完整露出全身与短圆小尾） -->
+              <path d="M18 96 L28 84 L38 97 L48 83 L56 96 C57 118, 46 130, 34 130 C21 130, 16 116, 18 96 Z" fill="#F5C43D" stroke="#9E6212" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M25 110 C29 104, 38 105, 39 112 C34 118, 25 116, 25 110 Z" fill="#C94A38" opacity="0.85"/>
+              <!-- 短短圆圆的自然小尾巴（完整露出，绝无翅膀） -->
+              <path d="M126 108 C144 108, 158 100, 154 90 C150 82, 136 88, 124 96 Z" fill="#F5C43D" stroke="#9E6212" stroke-width="3" stroke-linejoin="round"/>
+              <ellipse cx="152" cy="91" rx="7" ry="6" fill="#C94A38" stroke="#9E6212" stroke-width="2"/>
+              <!-- 完整小金龙身体与小爪 -->
+              <ellipse cx="98" cy="103" rx="30" ry="23" fill="#F5C43D" stroke="#9E6212" stroke-width="3"/>
+              <ellipse cx="94" cy="107" rx="18" ry="13" fill="#FFF0B8"/>
+              <ellipse cx="83" cy="124" rx="10" ry="7.5" fill="#F5C43D" stroke="#9E6212" stroke-width="2.6"/>
+              <ellipse cx="111" cy="124" rx="10" ry="7.5" fill="#F5C43D" stroke="#9E6212" stroke-width="2.6"/>
+              <!-- 小红鬃角与圆脑袋 -->
+              <path d="M79 34 Q73 20 66 25" fill="none" stroke="#C94A38" stroke-width="5" stroke-linecap="round"/>
+              <path d="M107 34 Q113 20 120 25" fill="none" stroke="#C94A38" stroke-width="5" stroke-linecap="round"/>
+              <path d="M90 30 L96 22 L102 31 Z" fill="#C94A38"/>
+              <ellipse cx="93" cy="61" rx="32" ry="27" fill="#F5C43D" stroke="#9E6212" stroke-width="3"/>
+              <!-- 可爱大眼与微笑 -->
+              <circle cx="81" cy="60" r="5.6" fill="#3D2912"/>
+              <circle cx="79.2" cy="58.2" r="2.2" fill="#FFFFFF"/>
+              <circle cx="105" cy="60" r="5.6" fill="#3D2912"/>
+              <circle cx="103.2" cy="58.2" r="2.2" fill="#FFFFFF"/>
+              <ellipse cx="71" cy="70" rx="5.2" ry="3" fill="#E88B72" opacity="0.72"/>
+              <ellipse cx="115" cy="70" rx="5.2" ry="3" fill="#E88B72" opacity="0.72"/>
+              <circle cx="89" cy="66" r="1.8" fill="#9E6212"/>
+              <circle cx="97" cy="66" r="1.8" fill="#9E6212"/>
+              <path d="M84 73 Q93 80 102 73" fill="none" stroke="#9E6212" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          `;
+        }
+        return `
+          <svg viewBox="0 0 180 150" role="img" aria-label="原创金龙第3阶段占位图：幼年中式长龙">
+            <ellipse cx="88" cy="135" rx="52" ry="8" fill="#E8DCC4" />
+            <!-- 灵动小祥云 -->
+            <path d="M24 62 C16 62, 16 51, 25 50 C28 42, 41 42, 43 50" fill="none" stroke="#E0C38A" stroke-width="3" stroke-linecap="round"/>
+            <!-- 明显稍长但仍圆润的中式长龙尾身（绝无西式翅膀） -->
+            <path d="M74 68 C58 84, 58 114, 88 120 C118 126, 134 102, 148 104 C156 105, 160 112, 154 118" fill="none" stroke="#9E6212" stroke-width="28" stroke-linecap="round"/>
+            <path d="M74 68 C58 84, 58 114, 88 120 C118 126, 134 102, 148 104 C156 105, 160 112, 154 118" fill="none" stroke="#F5C43D" stroke-width="22" stroke-linecap="round"/>
+            <!-- 浅金腹鳞弧线 -->
+            <path d="M68 96 C72 110, 86 118, 102 116" fill="none" stroke="#FFF2BE" stroke-width="6" stroke-linecap="round"/>
+            <!-- 红色小尾簇 -->
+            <path d="M150 108 C162 106, 170 115, 162 124 C155 128, 147 120, 150 108 Z" fill="#C94A38" stroke="#9E6212" stroke-width="2.2"/>
+            <!-- 小巧背鳍红点 -->
+            <circle cx="62" cy="84" r="5" fill="#C94A38"/>
+            <circle cx="71" cy="103" r="4.5" fill="#C94A38"/>
+            <circle cx="116" cy="104" r="4.8" fill="#C94A38"/>
+            <!-- 圆润小龙爪 -->
+            <ellipse cx="64" cy="122" rx="9" ry="6.5" fill="#F5C43D" stroke="#9E6212" stroke-width="2.6"/>
+            <ellipse cx="106" cy="126" rx="9" ry="6.5" fill="#F5C43D" stroke="#9E6212" stroke-width="2.6"/>
+            <!-- 红色珊瑚小龙角与飘逸鬃毛 -->
+            <path d="M75 30 Q68 14 58 18 M68 20 L74 14" fill="none" stroke="#C94A38" stroke-width="4.8" stroke-linecap="round"/>
+            <path d="M107 30 Q114 14 124 18 M114 20 L108 14" fill="none" stroke="#C94A38" stroke-width="4.8" stroke-linecap="round"/>
+            <path d="M58 46 Q46 40 50 56 Q44 64 56 68" fill="#C94A38" stroke="#9E6212" stroke-width="2.2" stroke-linejoin="round"/>
+            <path d="M122 46 Q134 40 130 56 Q136 64 124 68" fill="#C94A38" stroke="#9E6212" stroke-width="2.2" stroke-linejoin="round"/>
+            <!-- 龙头 -->
+            <ellipse cx="91" cy="54" rx="34" ry="27" fill="#F5C43D" stroke="#9E6212" stroke-width="3"/>
+            <path d="M68 62 Q60 66 56 76 M114 62 Q122 66 126 76" fill="none" stroke="#C94A38" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="78" cy="52" r="5.5" fill="#3D2912"/>
+            <circle cx="76.2" cy="50.2" r="2.2" fill="#FFFFFF"/>
+            <circle cx="104" cy="52" r="5.5" fill="#3D2912"/>
+            <circle cx="102.2" cy="50.2" r="2.2" fill="#FFFFFF"/>
+            <ellipse cx="68" cy="62" rx="5.2" ry="3" fill="#E88B72" opacity="0.72"/>
+            <ellipse cx="114" cy="62" rx="5.2" ry="3" fill="#E88B72" opacity="0.72"/>
+            <circle cx="87" cy="58" r="1.8" fill="#9E6212"/>
+            <circle cx="95" cy="58" r="1.8" fill="#9E6212"/>
+            <path d="M82 65 Q91 72 100 65" fill="none" stroke="#9E6212" stroke-width="2.6" stroke-linecap="round"/>
+          </svg>
+        `;
+      }
+
+      const CHECK_ICON_SVG = '<svg class="check-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5L9.8 17.3L19 7.8" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+      /* ---------------------------------------------------
+       * 预设审核场景（全部使用虚构姓名）
+       * --------------------------------------------------- */
+      function buildPreset(name) {
+        if (name === "empty") {
+          return {
+            store: { schemaVersion: 1, pets: [] },
+            selectedIds: [],
+            log: "已载入预设「A0 空态 (0只)」：验证首次打开无虚假预置学生时的空态提示。"
+          };
+        }
+        if (name === "high") {
+          return {
+            store: {
+              schemaVersion: 1,
+              pets: [
+                { id: "pet-high-1", studentName: "小朋友丁", petName: "星虎", speciesId: "white_tiger", xp: 29 },
+                { id: "pet-high-2", studentName: "小朋友戊", petName: "云狐", speciesId: "nine_tailed_fox", xp: 32 },
+                { id: "pet-high-3", studentName: "小朋友己", petName: "暖龙", speciesId: "golden_dragon", xp: 1 }
+              ]
+            },
+            selectedIds: [],
+            log: "已载入预设「高阶与触零边界 (3只)」：可体验 29→30（3级 15徽章保持第3阶段）及 1→0 不弹抹除框。"
+          };
+        }
+        if (name === "scroll") {
+          return {
+            store: {
+              schemaVersion: 1,
+              pets: [
+                { id: "pet-s-1", studentName: "小朋友甲", petName: "雪团", speciesId: "white_tiger", xp: 9 },
+                { id: "pet-s-2", studentName: "小朋友乙", petName: "糖糖", speciesId: "nine_tailed_fox", xp: 19 },
+                { id: "pet-s-3", studentName: "小朋友丙", petName: "金宝", speciesId: "golden_dragon", xp: 0 },
+                { id: "pet-s-4", studentName: "小朋友甲", petName: "白白二号", speciesId: "white_tiger", xp: 12 },
+                { id: "pet-s-5", studentName: "欧阳轩轩小朋友测试超长姓名", petName: "超级无敌闪亮亮小金龙宝宝", speciesId: "golden_dragon", xp: 22 },
+                { id: "pet-s-6", studentName: "林小朵", petName: "橘子汽水", speciesId: "nine_tailed_fox", xp: 5 },
+                { id: "pet-s-7", studentName: "陈果果", petName: "小云虎", speciesId: "white_tiger", xp: 25 },
+                { id: "pet-s-8", studentName: "周米米", petName: "蛋黄酥", speciesId: "golden_dragon", xp: 10 },
+                { id: "pet-s-9", studentName: "吴乐乐", petName: "阿狐", speciesId: "nine_tailed_fox", xp: 30 },
+                { id: "pet-s-10", studentName: "赵豆豆", petName: "毛球", speciesId: "white_tiger", xp: 0 }
+              ]
+            },
+            selectedIds: [],
+            log: "已载入预设「多行滚动与长名 (10只)」：验证吸顶操作栏、重复姓名/同物种独立性及长姓名截断不遮挡。"
+          };
+        }
+        return {
+          store: {
+            schemaVersion: 1,
+            pets: [
+              { id: "pet-demo-1", studentName: "小朋友甲", petName: "雪团", speciesId: "white_tiger", xp: 9 },
+              { id: "pet-demo-2", studentName: "小朋友乙", petName: "糖糖", speciesId: "nine_tailed_fox", xp: 19 },
+              { id: "pet-demo-3", studentName: "小朋友丙", petName: "金宝", speciesId: "golden_dragon", xp: 0 }
+            ]
+          },
+          selectedIds: [],
+          log: "已载入预设「标准线框示例 (3只)」：甲(9XP)加1升至1级、乙(19XP)加1升至2级、丙(0XP)扣1触发抹除确认；当前默认未勾选。"
+        };
+      }
+
+      /* ---------------------------------------------------
+       * 前端内存状态（Prototype 不写本地磁盘 / localStorage）
+       * --------------------------------------------------- */
+      const state = {
+        store: { schemaVersion: 1, pets: [] },
+        selectedIds: new Set(),
+        activePreset: "standard",
+        idCounter: 1,
+        actionLog: [],
+        addSelectedSpecies: "white_tiger",
+        renamingPetId: null,
+        pendingErase: null, // { toErase, otherSelectedIds, snapshotIds }
+        isEraseModalLocked: false,
+        recentlyChangedIds: new Set(),
+        toastTimer: null
+      };
+
+      const el = {
+        protoInspector: document.getElementById("proto-inspector"),
+        toggleInspectorBtn: document.getElementById("toggle-inspector-btn"),
+        actionLog: document.getElementById("action-log"),
+        jsonDump: document.getElementById("json-dump"),
+        selectedPill: document.getElementById("selected-pill"),
+        selectedCountText: document.getElementById("selected-count-text"),
+        btnAddPet: document.getElementById("btn-add-pet"),
+        btnEmptyAdd: document.getElementById("btn-empty-add"),
+        btnSelectAll: document.getElementById("btn-select-all"),
+        btnClearSelection: document.getElementById("btn-clear-selection"),
+        btnScorePlus: document.getElementById("btn-score-plus"),
+        btnScoreMinus: document.getElementById("btn-score-minus"),
+        emptyState: document.getElementById("empty-state"),
+        emptyIllust: document.getElementById("empty-illust"),
+        petGrid: document.getElementById("pet-grid"),
+        modalAdd: document.getElementById("modal-add"),
+        formAdd: document.getElementById("form-add"),
+        addStudentName: document.getElementById("add-student-name"),
+        addPetName: document.getElementById("add-pet-name"),
+        addStudentError: document.getElementById("add-student-error"),
+        addPetError: document.getElementById("add-pet-error"),
+        speciesOptions: document.getElementById("species-options"),
+        modalRename: document.getElementById("modal-rename"),
+        formRename: document.getElementById("form-rename"),
+        renameStudentName: document.getElementById("rename-student-name"),
+        renamePetName: document.getElementById("rename-pet-name"),
+        renameStudentError: document.getElementById("rename-student-error"),
+        renamePetError: document.getElementById("rename-pet-error"),
+        modalErase: document.getElementById("modal-erase"),
+        eraseList: document.getElementById("erase-list"),
+        eraseOtherNote: document.getElementById("erase-other-note"),
+        btnEraseCancel: document.getElementById("btn-erase-cancel"),
+        btnEraseConfirm: document.getElementById("btn-erase-confirm"),
+        gentleToast: document.getElementById("gentle-toast")
+      };
+
+      function pushLog(message) {
+        const now = new Date();
+        const ts = [now.getHours(), now.getMinutes(), now.getSeconds()]
+          .map(function (n) { return String(n).padStart(2, "0"); })
+          .join(":");
+        state.actionLog.unshift("[" + ts + "] " + message);
+        if (state.actionLog.length > 20) {
+          state.actionLog.length = 20;
+        }
+      }
+
+      function showToast(message) {
+        el.gentleToast.textContent = message;
+        el.gentleToast.classList.add("is-visible");
+        if (state.toastTimer) {
+          clearTimeout(state.toastTimer);
+        }
+        state.toastTimer = setTimeout(function () {
+          el.gentleToast.classList.remove("is-visible");
+        }, 2600);
+      }
+
+      function createNextPetId() {
+        const id = "pet-new-" + String(state.idCounter);
+        state.idCounter += 1;
+        return id;
+      }
+
+      function clearFieldErrors(studentInput, studentErr, petInput, petErr) {
+        studentInput.classList.remove("has-error");
+        petInput.classList.remove("has-error");
+        studentErr.hidden = true;
+        studentErr.textContent = "";
+        petErr.hidden = true;
+        petErr.textContent = "";
+      }
+
+      function showFieldErrors(errors, studentInput, studentErr, petInput, petErr) {
+        if (errors.studentName) {
+          studentInput.classList.add("has-error");
+          studentErr.textContent = errors.studentName;
+          studentErr.hidden = false;
+        }
+        if (errors.petName) {
+          petInput.classList.add("has-error");
+          petErr.textContent = errors.petName;
+          petErr.hidden = false;
+        }
+        if (errors.studentName) {
+          studentInput.focus();
+        } else if (errors.petName) {
+          petInput.focus();
+        }
+      }
+
+      function renderSpeciesOptions() {
+        el.speciesOptions.innerHTML = Domain.PET_CATALOG.map(function (sp) {
+          const isChecked = state.addSelectedSpecies === sp.speciesId;
+          const firstStage = sp.stages[0];
+          return `
+            <button
+              type="button"
+              class="species-option"
+              role="radio"
+              aria-checked="${isChecked ? "true" : "false"}"
+              data-species-id="${sp.speciesId}"
+            >
+              <span class="species-check" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 12.5L9.8 17.3L19 7.8" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span class="species-thumb" aria-hidden="true">${renderPetSvg(sp.speciesId, firstStage.stageNumber)}</span>
+              <span>
+                <span class="species-name" style="display:block;">${escapeHtml(sp.name)}</span>
+                <span class="species-stage-note" style="display:block;">${escapeHtml(firstStage.label)}</span>
+              </span>
+            </button>
+          `;
+        }).join("");
+      }
+
+      function escapeHtml(value) {
+        return String(value)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function renderInspector() {
+        el.actionLog.innerHTML = state.actionLog.map(function (line) {
+          return "<li>" + escapeHtml(line) + "</li>";
+        }).join("");
+
+        const snapshot = {
+          schemaVersion: state.store.schemaVersion,
+          pets: state.store.pets,
+          selectedIds: Array.from(state.selectedIds)
+        };
+        el.jsonDump.textContent = JSON.stringify(snapshot, null, 2);
+      }
+
+      function renderHeader() {
+        const selectedCount = state.selectedIds.size;
+        const totalPets = state.store.pets.length;
+
+        el.selectedCountText.textContent = "已选择 " + selectedCount + " 只";
+        el.selectedPill.classList.toggle("has-selection", selectedCount > 0);
+        el.btnScorePlus.disabled = selectedCount === 0;
+        el.btnScoreMinus.disabled = selectedCount === 0;
+        el.btnSelectAll.disabled = totalPets === 0 || selectedCount === totalPets;
+        el.btnClearSelection.disabled = selectedCount === 0;
+      }
+
+      function renderGrid() {
+        const pets = state.store.pets;
+        if (pets.length === 0) {
+          el.emptyState.hidden = false;
+          el.petGrid.hidden = true;
+          el.petGrid.innerHTML = "";
+          return;
+        }
+        el.emptyState.hidden = true;
+        el.petGrid.hidden = false;
+
+        el.petGrid.innerHTML = pets.map(function (pet) {
+          const view = Domain.derivePetView(pet);
+          const isSelected = state.selectedIds.has(view.id);
+          const isStageChanged = state.recentlyChangedIds.has(view.id);
+          const cardClasses = ["pet-card"];
+          if (isSelected) cardClasses.push("is-selected");
+          if (isStageChanged) cardClasses.push("is-stage-changed");
+
+          const safeStudent = escapeHtml(view.studentName);
+          const safePet = escapeHtml(view.petName);
+          const safeSpecies = escapeHtml(view.speciesName);
+          const safeStageLabel = escapeHtml(view.stage.label);
+
+          return `
+            <article class="${cardClasses.join(" ")}" data-pet-id="${escapeHtml(view.id)}">
+              <div class="card-top-row">
+                <div class="student-name" title="${safeStudent}">${safeStudent}</div>
+                <button
+                  type="button"
+                  class="select-circle-btn"
+                  data-action="toggle-select"
+                  data-pet-id="${escapeHtml(view.id)}"
+                  aria-pressed="${isSelected ? "true" : "false"}"
+                  aria-label="选择「${safeStudent}」的「${safePet}」"
+                  title="${isSelected ? "取消勾选" : "点击勾选"}"
+                >
+                  <span class="select-circle-visual" aria-hidden="true">${CHECK_ICON_SVG}</span>
+                </button>
+                <div class="stats-col">
+                  <div class="stat-line">经验 <strong>${view.xp}</strong> (${view.progress}/10)</div>
+                  <div class="stat-line">等级 <strong>${view.level}</strong></div>
+                  <div class="stat-line">徽章 <strong>${view.badges}</strong></div>
+                </div>
+              </div>
+
+              <div class="pet-stage-area" data-action="inspect-pet-image" data-pet-id="${escapeHtml(view.id)}" title="点击神兽图像不会触发勾选（P0 边界）">
+                <span class="placeholder-tag">占位矢量图</span>
+                <div class="pet-svg-wrap">${renderPetSvg(view.speciesId, view.stage.stageNumber)}</div>
+                <div class="stage-caption">${safeSpecies} · 第 ${view.stage.stageNumber} 阶段 · ${safeStageLabel}</div>
+              </div>
+
+              <div class="card-bottom-row">
+                <button
+                  type="button"
+                  class="btn-rename"
+                  data-action="open-rename"
+                  data-pet-id="${escapeHtml(view.id)}"
+                >改名</button>
+                <div class="pet-name" title="${safePet}">${safePet}</div>
+              </div>
+            </article>
+          `;
+        }).join("");
+      }
+
+      function renderPresetChips() {
+        document.querySelectorAll("[data-preset]").forEach(function (btn) {
+          btn.classList.toggle("is-active", btn.dataset.preset === state.activePreset);
+        });
+      }
+
+      function renderAll() {
+        renderPresetChips();
+        renderHeader();
+        renderGrid();
+        renderInspector();
+      }
+
+      function loadPreset(presetKey) {
+        const preset = buildPreset(presetKey);
+        state.activePreset = presetKey;
+        state.store = preset.store;
+        state.selectedIds = new Set(preset.selectedIds);
+        state.recentlyChangedIds = new Set();
+        state.pendingErase = null;
+        state.isEraseModalLocked = false;
+        closeAllModals();
+        pushLog(preset.log);
+        renderAll();
+      }
+
+      function closeAllModals() {
+        el.modalAdd.hidden = true;
+        el.modalRename.hidden = true;
+        el.modalErase.hidden = true;
+        state.renamingPetId = null;
+        state.pendingErase = null;
+        state.isEraseModalLocked = false;
+      }
+
+      function openAddModal() {
+        state.addSelectedSpecies = "white_tiger";
+        el.addStudentName.value = "";
+        el.addPetName.value = "";
+        clearFieldErrors(el.addStudentName, el.addStudentError, el.addPetName, el.addPetError);
+        renderSpeciesOptions();
+        el.modalAdd.hidden = false;
+        el.addStudentName.focus();
+      }
+
+      function openRenameModal(petId) {
+        const pet = state.store.pets.find(function (p) { return p.id === petId; });
+        if (!pet) return;
+        state.renamingPetId = petId;
+        el.renameStudentName.value = pet.studentName;
+        el.renamePetName.value = pet.petName;
+        clearFieldErrors(el.renameStudentName, el.renameStudentError, el.renamePetName, el.renamePetError);
+        el.modalRename.hidden = false;
+        el.renameStudentName.focus();
+        el.renameStudentName.select();
+      }
+
+      function openEraseConfirmModal(pending) {
+        state.pendingErase = pending;
+        state.isEraseModalLocked = true;
+        el.eraseList.innerHTML = pending.toErase.map(function (pet) {
+          return "<li>「" + escapeHtml(pet.studentName) + "」的「" + escapeHtml(pet.petName) + "」</li>";
+        }).join("");
+        if (pending.otherSelectedIds.length > 0) {
+          el.eraseOtherNote.hidden = false;
+          el.eraseOtherNote.textContent = "同批选中的其余 " + pending.otherSelectedIds.length + " 只神兽将各扣 1 点经验。点击「取消」则整批全部保持不变。";
+        } else {
+          el.eraseOtherNote.hidden = false;
+          el.eraseOtherNote.textContent = "点击「取消」则保持经验 0 不变，不会产生负数。";
+        }
+        el.modalErase.hidden = false;
+        el.btnEraseCancel.focus();
+      }
+
+      function handleBatchScore(delta) {
+        if (state.isEraseModalLocked) {
+          return;
+        }
+        const result = Domain.prepareBatchScore(state.store, state.selectedIds, delta);
+        if (result.status === "noop") {
+          return;
+        }
+        if (result.status === "needs_confirm") {
+          const names = result.toErase.map(function (p) { return "「" + p.studentName + "」的「" + p.petName + "」"; }).join("、");
+          pushLog("扣分触零，已弹出整批确认框：" + names + "（确认前数据未变动）。");
+          renderInspector();
+          openEraseConfirmModal(result);
+          return;
+        }
+
+        state.store = result.nextStore;
+        state.selectedIds = new Set(result.nextSelectedIds);
+        state.recentlyChangedIds = new Set();
+        const upgraded = [];
+        const downgraded = [];
+        result.changes.forEach(function (ch) {
+          if (ch.stageChanged) {
+            state.recentlyChangedIds.add(ch.id);
+            if (delta > 0) {
+              upgraded.push(ch.petName + "→" + ch.toStageLabel);
+            } else {
+              downgraded.push(ch.petName + "→" + ch.toStageLabel);
+            }
+          }
+        });
+        const label = delta > 0 ? "＋1 分" : "－1 分";
+        let logMsg = "批量 " + label + "，共影响 " + result.changes.length + " 只已选神兽（保持勾选）。";
+        if (upgraded.length > 0) logMsg += " 升级变身：" + upgraded.join("、") + "。";
+        if (downgraded.length > 0) logMsg += " 降级退回：" + downgraded.join("、") + "。";
+        pushLog(logMsg);
+        renderAll();
+        if (upgraded.length > 0) {
+          showToast("升级啦！" + upgraded.join("、"));
+        } else if (downgraded.length > 0) {
+          showToast("已降级：" + downgraded.join("、"));
+        }
+      }
+
+      /* 事件绑定 */
+      document.querySelectorAll("[data-preset]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          loadPreset(btn.dataset.preset);
+        });
+      });
+
+      el.toggleInspectorBtn.addEventListener("click", function () {
+        const willOpen = el.protoInspector.hidden;
+        el.protoInspector.hidden = !willOpen;
+        el.toggleInspectorBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        el.toggleInspectorBtn.textContent = willOpen ? "收起状态与数据检视" : "展开状态与数据检视";
+      });
+
+      el.btnAddPet.addEventListener("click", openAddModal);
+      el.btnEmptyAdd.addEventListener("click", openAddModal);
+
+      el.btnSelectAll.addEventListener("click", function () {
+        state.selectedIds = new Set(state.store.pets.map(function (p) { return p.id; }));
+        state.recentlyChangedIds = new Set();
+        pushLog("已点击「全选」，共选中 " + state.selectedIds.size + " 只神兽。");
+        renderAll();
+      });
+
+      el.btnClearSelection.addEventListener("click", function () {
+        state.selectedIds = new Set();
+        state.recentlyChangedIds = new Set();
+        pushLog("已点击「清空选择」，加扣分按钮已禁用。");
+        renderAll();
+      });
+
+      el.btnScorePlus.addEventListener("click", function () {
+        handleBatchScore(1);
+      });
+
+      el.btnScoreMinus.addEventListener("click", function () {
+        handleBatchScore(-1);
+      });
+
+      el.petGrid.addEventListener("click", function (event) {
+        const toggleBtn = event.target.closest("[data-action='toggle-select']");
+        if (toggleBtn) {
+          const id = toggleBtn.dataset.petId;
+          const pet = state.store.pets.find(function (p) { return p.id === id; });
+          if (!pet) return;
+          state.recentlyChangedIds = new Set();
+          if (state.selectedIds.has(id)) {
+            state.selectedIds.delete(id);
+            pushLog("取消勾选「" + pet.studentName + "」的「" + pet.petName + "」。");
+          } else {
+            state.selectedIds.add(id);
+            pushLog("勾选「" + pet.studentName + "」的「" + pet.petName + "」。");
+          }
+          renderAll();
+          return;
+        }
+
+        const renameBtn = event.target.closest("[data-action='open-rename']");
+        if (renameBtn) {
+          openRenameModal(renameBtn.dataset.petId);
+          return;
+        }
+
+        const stageArea = event.target.closest("[data-action='inspect-pet-image']");
+        if (stageArea) {
+          const pet = state.store.pets.find(function (p) { return p.id === stageArea.dataset.petId; });
+          if (pet) {
+            pushLog("点击了「" + pet.petName + "」的神兽形象区域（未触发勾选或计分——P0 中点击形象本体与选择圈严格分离）。");
+            renderInspector();
+            showToast("点击神兽图像不会勾选哦，请点击上方圆圈");
+          }
+        }
+      });
+
+      el.speciesOptions.addEventListener("click", function (event) {
+        const opt = event.target.closest("[data-species-id]");
+        if (!opt) return;
+        state.addSelectedSpecies = opt.dataset.speciesId;
+        renderSpeciesOptions();
+      });
+
+      el.formAdd.addEventListener("submit", function (event) {
+        event.preventDefault();
+        clearFieldErrors(el.addStudentName, el.addStudentError, el.addPetName, el.addPetError);
+        const result = Domain.addPet(
+          state.store,
+          {
+            studentName: el.addStudentName.value,
+            petName: el.addPetName.value,
+            speciesId: state.addSelectedSpecies
+          },
+          createNextPetId
+        );
+        if (!result.ok) {
+          showFieldErrors(result.errors, el.addStudentName, el.addStudentError, el.addPetName, el.addPetError);
+          return;
+        }
+        state.store = result.nextStore;
+        state.recentlyChangedIds = new Set();
+        const view = Domain.derivePetView(result.pet);
+        pushLog("新增神兽「" + view.studentName + "」的「" + view.petName + "」（" + view.speciesName + "，0 XP / 0 级 / 0 徽章，默认不勾选）。");
+        closeAllModals();
+        renderAll();
+        showToast("已添加「" + view.studentName + "」的「" + view.petName + "」");
+      });
+
+      el.formRename.addEventListener("submit", function (event) {
+        event.preventDefault();
+        clearFieldErrors(el.renameStudentName, el.renameStudentError, el.renamePetName, el.renamePetError);
+        const result = Domain.renamePet(state.store, state.renamingPetId, {
+          studentName: el.renameStudentName.value,
+          petName: el.renamePetName.value
+        });
+        if (!result.ok) {
+          showFieldErrors(result.errors, el.renameStudentName, el.renameStudentError, el.renamePetName, el.renamePetError);
+          return;
+        }
+        state.store = result.nextStore;
+        state.recentlyChangedIds = new Set();
+        pushLog("已改名为「" + result.pet.studentName + "」的「" + result.pet.petName + "」（经验/等级/徽章/物种/顺序均不变）。");
+        closeAllModals();
+        renderAll();
+        showToast("已保存新姓名");
+      });
+
+      el.btnEraseCancel.addEventListener("click", function () {
+        pushLog("已取消抹除确认：整批所有选中神兽（含 >0 经验）均保持不变。");
+        closeAllModals();
+        renderInspector();
+        showToast("已取消，整批记录均保持不变");
+      });
+
+      el.btnEraseConfirm.addEventListener("click", function () {
+        if (!state.pendingErase) return;
+        const snapshotIds = state.pendingErase.snapshotIds;
+        const result = Domain.commitBatchEraseAndScore(state.store, snapshotIds);
+        state.store = result.nextStore;
+        state.selectedIds = new Set(result.nextSelectedIds);
+        state.recentlyChangedIds = new Set();
+        result.changes.forEach(function (ch) {
+          if (ch.stageChanged) {
+            state.recentlyChangedIds.add(ch.id);
+          }
+        });
+        const erasedLabel = result.erasedPets.map(function (p) { return "「" + p.studentName + "」的「" + p.petName + "」"; }).join("、");
+        pushLog("已确认抹除：" + erasedLabel + "；同批其余 " + result.changes.length + " 只神兽各扣 1 分。");
+        closeAllModals();
+        renderAll();
+        showToast("已移除 " + result.erasedPets.length + " 条记录");
+      });
+
+      document.querySelectorAll("[data-close-modal]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const kind = btn.dataset.closeModal;
+          if (kind === "rename") {
+            pushLog("已取消改名，所有数据保持不变。");
+            renderInspector();
+          }
+          closeAllModals();
+        });
+      });
+
+      [el.modalAdd, el.modalRename, el.modalErase].forEach(function (backdrop) {
+        backdrop.addEventListener("click", function (event) {
+          if (event.target !== backdrop) return;
+          if (backdrop === el.modalErase) {
+            pushLog("点击遮罩取消抹除确认：整批所有选中神兽均保持不变。");
+            renderInspector();
+          } else if (backdrop === el.modalRename) {
+            pushLog("点击遮罩取消改名，所有数据保持不变。");
+            renderInspector();
+          }
+          closeAllModals();
+        });
+      });
+
+      document.addEventListener("keydown", function (event) {
+        if (event.key !== "Escape") return;
+        if (!el.modalErase.hidden) {
+          pushLog("按 Escape 取消抹除确认：整批所有选中神兽均保持不变。");
+          closeAllModals();
+          renderInspector();
+        } else if (!el.modalRename.hidden) {
+          pushLog("按 Escape 取消改名，所有数据保持不变。");
+          closeAllModals();
+          renderInspector();
+        } else if (!el.modalAdd.hidden) {
+          closeAllModals();
+        }
+      });
+
+      /* 初始化空态插画与默认场景 */
+      el.emptyIllust.innerHTML =
+        renderPetSvg("white_tiger", 1) +
+        renderPetSvg("nine_tailed_fox", 1) +
+        renderPetSvg("golden_dragon", 1);
+      loadPreset("standard");
+    })();
+  </script>
+</body>
+</html>
