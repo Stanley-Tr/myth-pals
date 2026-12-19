@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>班级神兽小宠物 · Myth Pals</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23FFFBF2' stroke='%23E3A02B' stroke-width='4'/%3E%3Cpath d='M32 14c8 0 14 7 14 17s-6 19-14 19-14-9-14-19 6-17 14-17z' fill='%23F4B942'/%3E%3Ccircle cx='27' cy='29' r='2.4' fill='%234A3820'/%3E%3Ccircle cx='37' cy='29' r='2.4' fill='%234A3820'/%3E%3C/svg%3E"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar" id="topbar">
+      <div class="topbar-inner">
+        <div class="topbar-row topbar-row-main">
+          <h1 class="app-title">班级神兽小宠物</h1>
+          <button type="button" id="btn-add-pet" class="btn btn-amber">
+            + 添加宠物
+          </button>
+        </div>
+        <div class="topbar-row topbar-row-actions" id="toolbar-actions" hidden>
+          <div class="selection-group">
+            <span id="selection-count" class="selection-pill">已选择 0 只</span>
+            <button type="button" id="btn-select-all" class="btn btn-ghost">全选</button>
+            <button type="button" id="btn-clear-selection" class="btn btn-ghost">清空选择</button>
+          </div>
+          <div class="scoring-group">
+            <button type="button" id="btn-add-xp" class="btn btn-blue" disabled>＋ 加一分</button>
+            <button type="button" id="btn-sub-xp" class="btn btn-brown" disabled>－ 扣一分</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div id="banner-area" class="banner-area" hidden></div>
+
+    <main class="main-content">
+      <section id="empty-state" class="empty-state" hidden>
+        <div class="empty-card">
+          <div class="empty-preview-row" aria-hidden="true">
+            <img src="/assets/pets/tiger_01.png" alt="" class="empty-preview-img" />
+            <img src="/assets/pets/fox_01.png" alt="" class="empty-preview-img" />
+            <img src="/assets/pets/dragon_01.png" alt="" class="empty-preview-img" />
+          </div>
+          <h2 class="empty-title">还没有班级神兽伙伴</h2>
+          <p class="empty-desc">
+            每位学生都可以拥有一只专属的中国风小神兽，从 0 经验、0 级、0 枚徽章起步，随着日常表现慢慢长大。
+          </p>
+          <button type="button" id="btn-empty-add" class="btn btn-amber btn-large">
+            + 添加宠物
+          </button>
+        </div>
+      </section>
+
+      <section id="pet-grid" class="pet-grid" aria-label="班级神兽列表" hidden></section>
+    </main>
+  </div>
+
+  <!-- B: 新增宠物弹层 -->
+  <div id="modal-add" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-add" role="dialog" aria-modal="true" aria-labelledby="modal-add-title">
+      <h2 id="modal-add-title" class="modal-title">添加新神兽</h2>
+      <form id="form-add-pet" novalidate>
+        <div class="form-row-two">
+          <div class="form-field">
+            <label for="add-student-name" class="field-label">学生姓名</label>
+            <input
+              id="add-student-name"
+              name="studentName"
+              type="text"
+              class="field-input"
+              placeholder="例如：林小星"
+              autocomplete="off"
+            />
+            <p id="add-student-error" class="field-error" role="alert" hidden></p>
+          </div>
+          <div class="form-field">
+            <label for="add-pet-name" class="field-label">神兽名称</label>
+            <input
+              id="add-pet-name"
+              name="petName"
+              type="text"
+              class="field-input"
+              placeholder="例如：雪团"
+              autocomplete="off"
+            />
+            <p id="add-pet-error" class="field-error" role="alert" hidden></p>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <span class="field-label">选择神兽物种（0 级第 1 成长阶段起步）</span>
+          <div id="add-species-list" class="species-grid" role="radiogroup" aria-label="选择神兽物种"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-add-cancel" class="btn btn-ghost">取消</button>
+          <button type="submit" id="btn-add-submit" class="btn btn-amber">创建神兽</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
