@@ -20,6 +20,9 @@ const state = {
   addScoreSubmitting: false,
   deductScoreDelta: -1,
   deductScoreSubmitting: false,
+  manageStandardsTier: 'achieve',
+  editingStandardItemId: null,
+  manageStandardsSubmitting: false,
 };
 
 let frontendScoreQueue = Promise.resolve();
@@ -58,6 +61,7 @@ const els = {
   addScoreTargets: document.getElementById('add-score-targets'),
   addScoreTiers: document.getElementById('add-score-tiers'),
   addScoreStandardItems: document.getElementById('add-score-standard-items'),
+  btnManageStandards: document.getElementById('btn-manage-standards'),
   addScoreItemError: document.getElementById('add-score-item-error'),
   addScoreDetail: document.getElementById('add-score-detail'),
   btnAddScoreCancel: document.getElementById('btn-add-score-cancel'),
@@ -73,6 +77,14 @@ const els = {
   removePetTargetLabel: document.getElementById('remove-pet-target-label'),
   btnRemovePetCancel: document.getElementById('btn-remove-pet-cancel'),
   btnRemovePetConfirm: document.getElementById('btn-remove-pet-confirm'),
+  modalManageStandards: document.getElementById('modal-manage-standards'),
+  manageStandardsTabs: document.getElementById('manage-standards-tabs'),
+  formAddStandard: document.getElementById('form-add-standard'),
+  manageStandardInput: document.getElementById('manage-standard-input'),
+  btnManageStandardAdd: document.getElementById('btn-manage-standard-add'),
+  manageStandardsError: document.getElementById('manage-standards-error'),
+  manageStandardsList: document.getElementById('manage-standards-list'),
+  btnManageStandardsClose: document.getElementById('btn-manage-standards-close'),
 };
 
 const addFormFields = {
@@ -444,6 +456,8 @@ document.addEventListener('keydown', (event) => {
   if (state.openMenuPetId !== null) {
     state.openMenuPetId = null;
     renderPets();
+  } else if (!els.modalManageStandards.hidden && !state.manageStandardsSubmitting) {
+    closeManageStandardsModal();
   } else if (!els.modalAdd.hidden && !state.addSubmitting) {
     closeAddModal();
   } else if (!els.modalRename.hidden && !state.renameSubmitting) {
@@ -1035,6 +1049,282 @@ els.btnRemovePetConfirm.addEventListener('click', async () => {
     state.removeSubmitting = false;
     els.btnRemovePetConfirm.disabled = false;
     els.btnRemovePetCancel.disabled = false;
+  }
+});
+
+function setManageStandardsError(message) {
+  if (message) {
+    els.manageStandardsError.textContent = message;
+    els.manageStandardsError.hidden = false;
+  } else {
+    els.manageStandardsError.textContent = '';
+    els.manageStandardsError.hidden = true;
+  }
+}
+
+function renderManageStandardsTabs() {
+  els.manageStandardsTabs.innerHTML = '';
+  for (const tier of state.tiers) {
+    const isSelected = tier.key === state.manageStandardsTier;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `manage-tab${isSelected ? ' is-selected' : ''}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(isSelected));
+    btn.dataset.tierKey = tier.key;
+    btn.textContent = `${tier.title} +${tier.delta}`;
+    btn.addEventListener('click', () => {
+      if (state.manageStandardsSubmitting) return;
+      state.manageStandardsTier = tier.key;
+      state.editingStandardItemId = null;
+      setManageStandardsError('');
+      renderManageStandardsTabs();
+      renderManageStandardsList();
+    });
+    els.manageStandardsTabs.appendChild(btn);
+  }
+}
+
+function renderManageStandardsList() {
+  els.manageStandardsList.innerHTML = '';
+  const items = state.standardItems[state.manageStandardsTier] || [];
+  for (const item of items) {
+    const li = document.createElement('li');
+    li.className = 'manage-item-row';
+    li.dataset.standardItemId = item.id;
+
+    if (state.editingStandardItemId === item.id) {
+      const editInput = document.createElement('input');
+      editInput.type = 'text';
+      editInput.className = 'field-input manage-edit-input';
+      editInput.value = item.label;
+      editInput.autocomplete = 'off';
+
+      const actions = document.createElement('div');
+      actions.className = 'manage-item-actions';
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'btn btn-amber btn-small';
+      saveBtn.textContent = '保存';
+      saveBtn.disabled = state.manageStandardsSubmitting;
+      saveBtn.addEventListener('click', () => submitRenameStandardItem(item, editInput.value));
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost btn-small';
+      cancelBtn.textContent = '取消';
+      cancelBtn.disabled = state.manageStandardsSubmitting;
+      cancelBtn.addEventListener('click', () => {
+        state.editingStandardItemId = null;
+        setManageStandardsError('');
+        renderManageStandardsList();
+      });
+
+      actions.append(saveBtn, cancelBtn);
+      li.append(editInput, actions);
+    } else {
+      const labelEl = document.createElement('span');
+      labelEl.className = 'manage-item-label';
+      labelEl.textContent = item.label;
+
+      const actions = document.createElement('div');
+      actions.className = 'manage-item-actions';
+
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'btn btn-ghost btn-small';
+      renameBtn.textContent = '重命名';
+      renameBtn.disabled = state.manageStandardsSubmitting;
+      renameBtn.addEventListener('click', () => {
+        state.editingStandardItemId = item.id;
+        setManageStandardsError('');
+        renderManageStandardsList();
+      });
+
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'btn btn-ghost btn-small btn-manage-delete';
+      deleteBtn.textContent = '删除';
+      deleteBtn.disabled = state.manageStandardsSubmitting;
+      deleteBtn.addEventListener('click', () => submitDeleteStandardItem(item));
+
+      actions.append(renameBtn, deleteBtn);
+      li.append(labelEl, actions);
+    }
+
+    els.manageStandardsList.appendChild(li);
+  }
+}
+
+function openManageStandardsModal() {
+  state.manageStandardsTier = state.addScoreTier || state.tiers[0]?.key || 'achieve';
+  state.editingStandardItemId = null;
+  state.manageStandardsSubmitting = false;
+  els.manageStandardInput.value = '';
+  els.btnManageStandardAdd.disabled = false;
+  els.btnManageStandardsClose.disabled = false;
+  setManageStandardsError('');
+  renderManageStandardsTabs();
+  renderManageStandardsList();
+  els.modalManageStandards.hidden = false;
+  els.manageStandardInput.focus();
+}
+
+function closeManageStandardsModal() {
+  state.editingStandardItemId = null;
+  state.manageStandardsSubmitting = false;
+  els.btnManageStandardAdd.disabled = false;
+  els.btnManageStandardsClose.disabled = false;
+  els.modalManageStandards.hidden = true;
+
+  const currentItems = state.standardItems[state.addScoreTier] || [];
+  if (!currentItems.some((item) => item.id === state.addScoreStandardItemId)) {
+    state.addScoreStandardItemId = currentItems[0]?.id || null;
+  }
+  renderAddScoreStandardItems();
+}
+
+async function submitRenameStandardItem(item, rawLabel) {
+  if (state.manageStandardsSubmitting) return;
+  const label = rawLabel.trim();
+  if (!label) {
+    setManageStandardsError('请填写表现标准项名称');
+    return;
+  }
+  const sameTier = state.standardItems[item.tier] || [];
+  if (sameTier.some((other) => other.id !== item.id && other.label === label)) {
+    setManageStandardsError('当前档位已存在相同的表现标准项');
+    return;
+  }
+
+  state.manageStandardsSubmitting = true;
+  els.btnManageStandardAdd.disabled = true;
+  els.btnManageStandardsClose.disabled = true;
+  const previousStandardItems = state.standardItems;
+  try {
+    const res = await fetch(`/api/standard-items/${encodeURIComponent(item.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      state.standardItems = previousStandardItems;
+      setManageStandardsError(body.error || '重命名标准项失败，已恢复原名称。');
+      return;
+    }
+    syncPayloadState(body);
+    state.editingStandardItemId = null;
+    setManageStandardsError('');
+    renderManageStandardsList();
+    renderAddScoreStandardItems();
+  } catch {
+    state.standardItems = previousStandardItems;
+    setManageStandardsError('无法连接本地神兽服务，已恢复原名称。');
+  } finally {
+    state.manageStandardsSubmitting = false;
+    els.btnManageStandardAdd.disabled = false;
+    els.btnManageStandardsClose.disabled = false;
+    renderManageStandardsList();
+  }
+}
+
+async function submitDeleteStandardItem(item) {
+  if (state.manageStandardsSubmitting) return;
+  const sameTier = state.standardItems[item.tier] || [];
+  if (sameTier.length <= 1) {
+    setManageStandardsError('每个档位至少保留 1 个表现标准项，不能删除最后一项');
+    return;
+  }
+
+  state.manageStandardsSubmitting = true;
+  els.btnManageStandardAdd.disabled = true;
+  els.btnManageStandardsClose.disabled = true;
+  const previousStandardItems = state.standardItems;
+  try {
+    const res = await fetch(`/api/standard-items/${encodeURIComponent(item.id)}`, {
+      method: 'DELETE',
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      state.standardItems = previousStandardItems;
+      setManageStandardsError(body.error || '删除标准项失败，已恢复原列表。');
+      return;
+    }
+    syncPayloadState(body);
+    if (state.addScoreStandardItemId === item.id) {
+      const nextItems = state.standardItems[state.addScoreTier] || [];
+      state.addScoreStandardItemId = nextItems[0]?.id || null;
+    }
+    setManageStandardsError('');
+    renderManageStandardsList();
+    renderAddScoreStandardItems();
+  } catch {
+    state.standardItems = previousStandardItems;
+    setManageStandardsError('无法连接本地神兽服务，已恢复原列表。');
+  } finally {
+    state.manageStandardsSubmitting = false;
+    els.btnManageStandardAdd.disabled = false;
+    els.btnManageStandardsClose.disabled = false;
+    renderManageStandardsList();
+  }
+}
+
+els.formAddStandard.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (state.manageStandardsSubmitting) return;
+
+  const tier = state.manageStandardsTier;
+  const label = els.manageStandardInput.value.trim();
+  if (!label) {
+    setManageStandardsError('请填写表现标准项名称');
+    return;
+  }
+  const sameTier = state.standardItems[tier] || [];
+  if (sameTier.some((item) => item.label === label)) {
+    setManageStandardsError('当前档位已存在相同的表现标准项');
+    return;
+  }
+
+  state.manageStandardsSubmitting = true;
+  els.btnManageStandardAdd.disabled = true;
+  els.btnManageStandardsClose.disabled = true;
+  const previousStandardItems = state.standardItems;
+  try {
+    const res = await fetch('/api/standard-items', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tier, label }),
+    });
+    const body = await res.json();
+    if (!res.ok) {
+      state.standardItems = previousStandardItems;
+      setManageStandardsError(body.error || '新增标准项失败，已恢复原列表。');
+      return;
+    }
+    syncPayloadState(body);
+    els.manageStandardInput.value = '';
+    if (tier === state.addScoreTier && body.standardItem) {
+      state.addScoreStandardItemId = body.standardItem.id;
+    }
+    setManageStandardsError('');
+    renderManageStandardsList();
+    renderAddScoreStandardItems();
+  } catch {
+    state.standardItems = previousStandardItems;
+    setManageStandardsError('无法连接本地神兽服务，已恢复原列表。');
+  } finally {
+    state.manageStandardsSubmitting = false;
+    els.btnManageStandardAdd.disabled = false;
+    els.btnManageStandardsClose.disabled = false;
+  }
+});
+
+els.btnManageStandards.addEventListener('click', openManageStandardsModal);
+els.btnManageStandardsClose.addEventListener('click', () => {
+  if (!state.manageStandardsSubmitting) {
+    closeManageStandardsModal();
   }
 });
 

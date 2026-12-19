@@ -155,7 +155,10 @@
         </div>
 
         <div class="form-field">
-          <span class="field-label">选择表现标准项</span>
+          <div class="field-label-row">
+            <span class="field-label">选择表现标准项</span>
+            <button type="button" id="btn-manage-standards" class="btn btn-ghost btn-small">管理标准项</button>
+          </div>
           <div id="add-score-standard-items" class="standard-item-list" role="radiogroup" aria-label="选择表现标准项"></div>
           <p id="add-score-item-error" class="field-error" role="alert" hidden></p>
         </div>
@@ -232,6 +235,33 @@
       <div class="modal-footer">
         <button type="button" id="btn-remove-pet-cancel" class="btn btn-ghost">取消</button>
         <button type="button" id="btn-remove-pet-confirm" class="btn btn-warm-confirm">确认移除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- G: 管理表现标准项弹层 -->
+  <div id="modal-manage-standards" class="modal-backdrop" hidden>
+    <div class="modal-dialog modal-manage-standards" role="dialog" aria-modal="true" aria-labelledby="modal-manage-standards-title">
+      <h2 id="modal-manage-standards-title" class="modal-title">管理表现标准项</h2>
+      <div id="manage-standards-tabs" class="manage-tabs" role="tablist" aria-label="按档位管理表现标准项"></div>
+
+      <form id="form-add-standard" class="manage-add-form" novalidate>
+        <input
+          id="manage-standard-input"
+          type="text"
+          class="field-input"
+          placeholder="输入当前档位的新表现标准项"
+          autocomplete="off"
+        />
+        <button type="submit" id="btn-manage-standard-add" class="btn btn-amber">新增标准项</button>
+      </form>
+
+      <p id="manage-standards-error" class="field-error" role="alert" hidden></p>
+
+      <ul id="manage-standards-list" class="manage-list"></ul>
+
+      <div class="modal-footer">
+        <button type="button" id="btn-manage-standards-close" class="btn btn-ghost">完成</button>
       </div>
     </div>
   </div>
