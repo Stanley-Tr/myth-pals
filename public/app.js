@@ -335,6 +335,7 @@ els.formRenamePet.addEventListener('submit', async (event) => {
     setRenameFieldErrors(localErrors);
     return;
   }
+  setRenameFieldErrors({});
 
   const previousPets = state.pets;
   try {
@@ -414,6 +415,7 @@ els.formAddPet.addEventListener('submit', async (event) => {
     setAddFieldErrors(localErrors);
     return;
   }
+  setAddFieldErrors({});
 
   try {
     const res = await fetch('/api/pets', {
