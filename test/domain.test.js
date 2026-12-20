@@ -203,38 +203,50 @@ test('Domain/Scoring exports 4 tiers, default standard items, and batch add/dedu
   assert.equal(deductOutcome.logs[0].xpAfter, -1);
 });
 
-test('PetCatalog explicitly supports 0..10 stage slots and falls back to stage 3 until extended', () => {
+test('PetCatalog maps all 11 stages for golden_dragon and falls back to stage 3 for 3-stage species until extended', () => {
   assert.deepEqual(STAGE_LEVEL_SLOTS, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
   const catalog = createPetCatalog(DEFAULT_SPECIES_LIST);
-  const slots = catalog.getStageSlots('golden_dragon');
-  assert.equal(slots.length, 11);
-  assert.equal(slots[0].assetFile, 'dragon_01.png');
-  assert.equal(slots[1].assetFile, 'dragon_02.png');
-  for (let level = 2; level <= 10; level += 1) {
-    assert.equal(slots[level].level, level);
-    assert.equal(slots[level].stageNumber, 3);
-    assert.equal(slots[level].assetFile, 'dragon_03.png');
+  const dragonSlots = catalog.getStageSlots('golden_dragon');
+  assert.equal(dragonSlots.length, 11);
+  for (let level = 0; level <= 10; level += 1) {
+    const stageNumber = level + 1;
+    assert.equal(dragonSlots[level].level, level);
+    assert.equal(dragonSlots[level].stageNumber, stageNumber);
+    assert.equal(
+      dragonSlots[level].assetFile,
+      `dragon_${String(stageNumber).padStart(2, '0')}.png`,
+    );
   }
 
-  // Injecting minLevel: 3..10 stage automatically resolves without business code changes
+  const tigerSlots = catalog.getStageSlots('white_tiger');
+  assert.equal(tigerSlots.length, 11);
+  assert.equal(tigerSlots[0].assetFile, 'tiger_01.png');
+  assert.equal(tigerSlots[1].assetFile, 'tiger_02.png');
+  for (let level = 2; level <= 10; level += 1) {
+    assert.equal(tigerSlots[level].level, level);
+    assert.equal(tigerSlots[level].stageNumber, 3);
+    assert.equal(tigerSlots[level].assetFile, 'tiger_03.png');
+  }
+
+  // Injecting minLevel: 3..10 stage on a 3-stage species automatically resolves without business code changes
   const extended = DEFAULT_SPECIES_LIST.map((sp) =>
-    sp.id !== 'golden_dragon'
+    sp.id !== 'white_tiger'
       ? sp
       : {
           ...sp,
           stages: [
             ...sp.stages,
-            { stageNumber: 4, minLevel: 3, label: '少年金龙', assetFile: 'dragon_04.png' },
-            { stageNumber: 11, minLevel: 10, label: '满级神龙', assetFile: 'dragon_11.png' },
+            { stageNumber: 4, minLevel: 3, label: '少年白虎', assetFile: 'tiger_04.png' },
+            { stageNumber: 11, minLevel: 10, label: '满级神虎', assetFile: 'tiger_11.png' },
           ],
         },
   );
   const extCatalog = createPetCatalog(extended);
-  const dragon = extCatalog.getSpecies('golden_dragon');
-  assert.equal(resolveStage(dragon, 3).assetFile, 'dragon_04.png');
-  assert.equal(resolveStage(dragon, 9).assetFile, 'dragon_04.png');
-  assert.equal(resolveStage(dragon, 10).assetFile, 'dragon_11.png');
+  const tiger = extCatalog.getSpecies('white_tiger');
+  assert.equal(resolveStage(tiger, 3).assetFile, 'tiger_04.png');
+  assert.equal(resolveStage(tiger, 9).assetFile, 'tiger_04.png');
+  assert.equal(resolveStage(tiger, 10).assetFile, 'tiger_11.png');
 });
 
 test('Domain/Scoring validates and trims studentName and petName (T04)', () => {

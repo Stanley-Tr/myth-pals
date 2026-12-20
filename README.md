@@ -15,7 +15,7 @@
 
 - **零外部云依赖 / 完全离线**：基于 Node.js 原生 `http`、`fs/promises`、`crypto` 构建，无第三方运行时依赖、无外网请求。
 - **领域层 (`src/domain/`)**：
-  - `pet-catalog.js`：管理白虎、九尾狐、原创金龙及 `0–10` 级 11 个**成长阶段**槽位映射（当前 `3–10` 级自动沿用第 3 阶段图，待 V0.2-B 补齐素材）。
+  - `pet-catalog.js`：管理白虎、九尾狐、原创金龙及 `0–10` 级 11 个**成长阶段**槽位映射（原创金龙已配齐 `0–10` 级全部 11 阶段素材，白虎与九尾狐当前 `3–10` 级自动沿用第 3 阶段图，待后续补齐）。
   - `scoring.js`：纯函数派生递增等级、动态进度、`level * 5` 徽章、`leveledUpSteps`、四档加分与三档扣分（`-1` 封底）状态机及成长记录统计。
 - **磁盘持久化 (`src/storage/pet-repository.js`)**：以 `schemaVersion: 2` 三段式结构（`pets`、`standardItems`、`growthLogs`）原子写入 `data/pets.json`；读取损坏文件或旧版 `schemaVersion: 1` 文件时保留原文件并显式报错，绝不静默清空或覆盖。
 - **本地服务与前端 (`src/server.js`, `public/`)**：提供串行写操作互斥锁与原生 HTML/CSS/JS 前端界面。

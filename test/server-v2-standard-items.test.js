@@ -212,6 +212,13 @@ test('Server exposes maxLevel/deductDeltas metadata, split ES modules, and handl
       assert.match(modRes.headers.get('content-type') || '', /application\/javascript/);
     }
 
+    for (let stage = 1; stage <= 11; stage += 1) {
+      const file = `dragon_${String(stage).padStart(2, '0')}.png`;
+      const imgRes = await fetch(`${srv.baseUrl}/assets/pets/${file}`);
+      assert.equal(imgRes.status, 200, `expected 200 for ${file}`);
+      assert.equal(imgRes.headers.get('content-type'), 'image/png');
+    }
+
     const badPetLogs = await fetch(`${srv.baseUrl}/api/pets/%E0%A4%A/logs`);
     assert.equal(badPetLogs.status, 404);
 
